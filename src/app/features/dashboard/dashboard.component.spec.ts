@@ -307,14 +307,14 @@ describe('DashboardComponent - period-end balances', () => {
     const year = getCurrentYear();
 
     await transactionService.create(acc.id!, incomeCat.id!, 3000, new Date(), getCurrentPeriod(), null, null, year);
-    await transactionService.create(acc.id!, incomeCat.id!, 700, new Date(), 12, null, null, year);
+    await transactionService.create(acc.id!, incomeCat.id!, 700, new Date(), 1, null, null, year + 1);
 
     await component.ngOnInit();
     component.onScopeChange(currentPeriodScope());
     expect(component.report().balances.accounts.find(b => b.account.id === acc.id)!.balance).toBe(4000);
     expect(component.report().balances.total).toBe(4000);
 
-    component.onScopeChange(scopeOf(1, year, 12, year));
+    component.onScopeChange(scopeOf(1, year, 1, year + 1));
     expect(component.report().balances.accounts.find(b => b.account.id === acc.id)!.balance).toBe(4700);
     expect(component.report().balances.total).toBe(4700);
   });
