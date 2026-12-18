@@ -36,10 +36,10 @@ import {
   todayLocalISO,
 } from '../../../core/format/local-date';
 import {
-  getCurrentYear,
   isMonthNumber,
   MONTH_NUMBERS,
   MonthNumber,
+  periodYearChoices,
   periodYearFromDate,
 } from '../../../core/types/period.type';
 
@@ -134,10 +134,10 @@ export class TransactionFormComponent implements OnInit, AfterViewInit {
   formHeading = viewChild<ElementRef<HTMLHeadingElement>>('formHeading');
 
   months = MONTH_NUMBERS;
-  years = Array.from({ length: 10 }, (_, i) => getCurrentYear() - i);
 
   editingId = signal<number | null>(null);
   form = signal<TransactionFormState>(defaultFormState());
+  years = computed(() => periodYearChoices(this.form().year));
 
   rateState = signal<RateState>({ loading: false, error: '', rate: null, date: '' });
   rateSeed = signal<RateSeed | null>(null);

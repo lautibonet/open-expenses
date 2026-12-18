@@ -100,7 +100,7 @@
         name="year"
         [attr.aria-label]="language.t('movements.year')"
       >
-        @for (yr of years; track yr) {
+        @for (yr of years(); track yr) {
           <option [value]="yr">{{ yr }}</option>
         }
       </select>

@@ -32,8 +32,8 @@ import {
 import {
   MONTH_NUMBERS,
   MonthNumber,
-  getCurrentYear,
   getPeriodYear,
+  periodYearChoices,
   periodYearFromDate,
 } from '../../../core/types/period.type';
 import { defaultMovementsScope } from '../../../core/scope/scope';
@@ -137,7 +137,7 @@ export class TransferFormComponent implements AfterViewInit {
   formHeading = viewChild<ElementRef<HTMLHeadingElement>>('formHeading');
 
   months = MONTH_NUMBERS;
-  years = Array.from({ length: 10 }, (_, i) => getCurrentYear() - i);
+  years = computed(() => periodYearChoices(this.form().year));
 
   editingId = signal<number | null>(null);
   form = signal<TransferFormState>(defaultFormState([]));

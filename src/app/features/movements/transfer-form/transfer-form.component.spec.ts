@@ -181,6 +181,51 @@ describe('TransferFormComponent', () => {
     });
   });
 
+  describe('year choices', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 18) });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    function yearSelect(): HTMLSelectElement {
+      return fixture.nativeElement.querySelector('select[name="year"]');
+    }
+
+    it('saves a December transfer to the January Period of next year', async () => {
+      await component.ngOnInit();
+      component.onDateChange('2026-12-18');
+      component.onSourceChange(eurAccountId);
+      component.form.update((f) => ({
+        ...f,
+        destAccountId: eur2AccountId,
+        sourceAmount: 500,
+        period: 1,
+      }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      yearSelect().value = '2027';
+      yearSelect().dispatchEvent(new Event('change'));
+      await component.onSubmit();
+
+      const [saved] = await transferService.getAll();
+      expect([saved.period, saved.year]).toEqual([1, 2027]);
+      expect([saved.date.getFullYear(), saved.date.getMonth() + 1, saved.date.getDate()]).toEqual([2026, 12, 18]);
+    });
+
+    it('shows a year outside the usual choices when the date falls in it', async () => {
+      await component.ngOnInit();
+      component.onDateChange('2012-03-05');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(yearSelect().value).toBe('2012');
+    });
+  });
+
   describe('exchange rate', () => {
     it('fetches the rate for a cross-currency pair and computes the destination amount', async () => {
       await component.ngOnInit();

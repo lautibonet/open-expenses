@@ -21,7 +21,7 @@ import {
   movementList,
   movementOf,
 } from '../../core/movements/movement-list';
-import { MONTH_NUMBERS, ScopeAwareMovement, getCurrentYear } from '../../core/types/period.type';
+import { MONTH_NUMBERS, ScopeAwareMovement } from '../../core/types/period.type';
 import { Scope, defaultMovementsScope, scopeFromQuery, scopeQuery } from '../../core/scope/scope';
 import { LanguageService } from '../../core/services/language.service';
 import { BottomSheetComponent } from '../../shared/components/bottom-sheet/bottom-sheet.component';
@@ -68,7 +68,6 @@ export class MovementsComponent implements OnInit, OnDestroy {
   scopeAnnouncement = signal('');
   movementAnnouncement = signal('');
   months = MONTH_NUMBERS;
-  years = Array.from({ length: 10 }, (_, i) => getCurrentYear() - i);
   accounts = signal<Account[]>([]);
   /* Every Account, active or not, for resolving movement names and for the
      cash-basis KPI classification: a Deactivated Credit Card keeps its past
