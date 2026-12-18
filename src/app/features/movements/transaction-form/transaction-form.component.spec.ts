@@ -294,6 +294,75 @@ describe('TransactionFormComponent', () => {
     expect(component.form().year).toBe(getCurrentYear());
   });
 
+  describe('year choices', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 18) });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    function yearSelect(): HTMLSelectElement {
+      return fixture.nativeElement.querySelector('select[name="year"]');
+    }
+
+    function yearChoices(): number[] {
+      return Array.from(yearSelect().options).map((o) => Number(o.textContent));
+    }
+
+    it('offers next year down through the nine years before the current one', async () => {
+      await component.ngOnInit();
+      component.onDateChange('2026-12-18');
+      fixture.detectChanges();
+
+      expect(yearChoices()).toEqual([
+        2027, 2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017,
+      ]);
+    });
+
+    it('saves a December movement to the January Period of next year', async () => {
+      await component.ngOnInit();
+      component.onDateChange('2026-12-18');
+      component.onAmountChange(50);
+      component.form.update((f) => ({ ...f, period: 1 }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      yearSelect().value = '2027';
+      yearSelect().dispatchEvent(new Event('change'));
+      await component.onSubmit();
+
+      const [saved] = await transactionService.getAll();
+      expect([saved.period, saved.year]).toEqual([1, 2027]);
+      expect([saved.date.getFullYear(), saved.date.getMonth() + 1, saved.date.getDate()]).toEqual([2026, 12, 18]);
+    });
+
+    it('shows a year outside the usual choices when the date falls in it', async () => {
+      await component.ngOnInit();
+      component.onDateChange('2030-03-05');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(yearSelect().value).toBe('2030');
+      expect(yearChoices().slice(0, 3)).toEqual([2030, 2027, 2026]);
+    });
+
+    it('shows the stored year of an edited transaction older than the usual choices', async () => {
+      const old = await transactionService.create(
+        eurAccount.id!, food.id!, 10, new Date(2012, 4, 1), 5, null, null, 2012,
+      );
+      fixture.componentRef.setInput('editTransaction', old);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(yearSelect().value).toBe('2012');
+      expect(yearChoices().at(-1)).toBe(2012);
+    });
+  });
+
   it('persists the last-used account and category to localStorage on save', async () => {
     await component.ngOnInit();
     component.onAccountChange(usdAccount.id!);

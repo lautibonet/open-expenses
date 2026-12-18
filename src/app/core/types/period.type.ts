@@ -34,6 +34,18 @@ export function isValidYear(year: number): boolean {
   return Number.isInteger(year) && year >= 1000 && year <= 9999;
 }
 
+const PAST_YEAR_CHOICES = 9;
+
+/* The years a movement's Period can be assigned to, newest first. Next year
+   is always on offer, since a Period can start before its calendar month
+   (ADR 0007). The movement's own year joins them when it lies outside, so
+   the year field is never blank. */
+export function periodYearChoices(ownYear: number): number[] {
+  const newest = getCurrentYear() + 1;
+  const years = Array.from({ length: PAST_YEAR_CHOICES + 2 }, (_, i) => newest - i);
+  return years.includes(ownYear) ? years : [...years, ownYear].sort((a, b) => b - a);
+}
+
 export function getPeriodYear(movement: { year?: number; date: Date }): number {
   if (movement.year != null) {
     return movement.year;
