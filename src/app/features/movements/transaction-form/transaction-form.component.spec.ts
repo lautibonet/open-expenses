@@ -348,6 +348,16 @@ describe('TransactionFormComponent', () => {
       expect(yearChoices().slice(0, 3)).toEqual([2030, 2027, 2026]);
     });
 
+    it('offers only real years after the date is cleared', async () => {
+      await component.ngOnInit();
+      component.onDateChange('');
+      fixture.detectChanges();
+
+      expect(yearChoices()).toEqual([
+        2027, 2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017,
+      ]);
+    });
+
     it('shows the stored year of an edited transaction older than the usual choices', async () => {
       const old = await transactionService.create(
         eurAccount.id!, food.id!, 10, new Date(2012, 4, 1), 5, null, null, 2012,
