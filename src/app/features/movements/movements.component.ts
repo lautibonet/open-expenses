@@ -13,7 +13,7 @@ import { Transaction } from '../../core/models/transaction.model';
 import { Transfer } from '../../core/models/transfer.model';
 import { Account, paymentCategoryIds } from '../../core/models/account.model';
 import { Category } from '../../core/models/category.model';
-import { accountGroups, categoryGroups } from '../../core/models/display-order';
+import { accountPickerGroups, categoryGroups } from '../../core/models/display-order';
 import {
   DisplayAmount,
   MovementRow,
@@ -69,6 +69,7 @@ export class MovementsComponent implements OnInit, OnDestroy {
   movementAnnouncement = signal('');
   months = MONTH_NUMBERS;
   accounts = signal<Account[]>([]);
+  defaultAccountId = signal<number | null>(null);
   /* Every Account, active or not, for resolving movement names and for the
      cash-basis KPI classification: a Deactivated Credit Card keeps its past
      purchases, which must still stay out of Income, Expenses, and Net. */
@@ -88,7 +89,14 @@ export class MovementsComponent implements OnInit, OnDestroy {
   /* GLOSSARY.md, Account and Category: the filter dropdowns list Cash
      Accounts, then Credit Cards, and Expense, then Income, each
      alphabetically. */
-  accountFilterGroups = computed(() => accountGroups(this.accounts(), this.language.activeLanguage()));
+  accountFilterGroups = computed(() =>
+    accountPickerGroups(this.accounts(), {
+      allAccounts: this.accounts(),
+      baseCurrency: this.baseCurrency(),
+      language: this.language.activeLanguage(),
+      translate: this.language.translateFn,
+    }),
+  );
   categoryFilterGroups = computed(() =>
     categoryGroups(this.pickableCategories(), this.language.activeLanguage()),
   );
@@ -322,6 +330,7 @@ export class MovementsComponent implements OnInit, OnDestroy {
   private async loadAll(linkedScope: Scope | null = null): Promise<void> {
     try {
       this.baseCurrency.set(await this.profileService.getBaseCurrency());
+      this.defaultAccountId.set(await this.profileService.getDefaultAccountId());
       this.accounts.set(await this.accountService.getActive());
       this.allAccounts.set(await this.accountService.getAll());
       this.categories.set(await this.categoryService.getActive());

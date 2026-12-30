@@ -1,6 +1,6 @@
 # Coding standards
 
-Judgement calls for review. Mechanical rules are enforced by tools, not listed here: `npm run typecheck`, `npm run test:quiet` (including the translation-parity test) and `npm run knip` (unused files, exports and dependencies) all run in CI.
+Judgement calls for review. Mechanical rules are enforced by tools, not listed here: `npm run typecheck`, `npm run check:waits` (no new fixed waits in unit specs), `npm run test:quiet` (including the translation-parity test) and `npm run knip` (unused files, exports and dependencies) all run in CI and locally through `npm run check`.
 
 ## Domain language
 

@@ -12,6 +12,7 @@ import {
   renamePaymentCategory,
 } from '../payment-category/payment-category';
 import { accountHasMovements } from './account-movements';
+import { clearDefaultAccount } from './default-account';
 import { LanguageService } from './language.service';
 
 export interface CreateCardInput {
@@ -204,7 +205,8 @@ export class AccountService {
      plan is decided again inside the transaction (ADR 0027), so a movement
      recorded since the confirm step refuses rather than throws. */
   delete(id: number): Promise<DeletionPlan | CardDeletionPlan> {
-    return db.transaction('rw', db.accounts, db.categories, db.transactions, db.transfers, async () => {
+    const tables = [db.accounts, db.categories, db.transactions, db.transfers, db.profile];
+    return db.transaction('rw', tables, async () => {
       const account = await this.accountToDelete(id);
       if (isCreditCard(account)) {
         return deleteCard(id);
@@ -212,6 +214,7 @@ export class AccountService {
       const plan = await this.planCashDeletion(id);
       if (plan.kind === 'proceed') {
         await db.accounts.delete(id);
+        await clearDefaultAccount(id);
       }
       return plan;
     });

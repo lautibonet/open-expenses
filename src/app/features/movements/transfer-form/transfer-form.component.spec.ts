@@ -99,22 +99,91 @@ describe('TransferFormComponent', () => {
       expect(el.querySelectorAll('select').length).toBe(4);
     });
 
-    it('lists the accounts alphabetically without a heading when there are no Credit Cards', async () => {
-      await component.ngOnInit();
-      fixture.detectChanges();
+    function accountSelect(name: 'sourceAccount' | 'destAccount'): HTMLSelectElement {
+      return fixture.nativeElement.querySelector(`select[name="${name}"]`);
+    }
 
-      const select = fixture.nativeElement.querySelector('select[name="sourceAccount"]') as HTMLSelectElement;
-      expect(select.querySelector('optgroup')).toBeNull();
-      expect(Array.from(select.options).map((o) => o.textContent!.trim())).toEqual(['Card', 'Cash', 'Dollars']);
+    function groups(name: 'sourceAccount' | 'destAccount'): string[][] {
+      return Array.from(accountSelect(name).querySelectorAll('optgroup')).map((g) => [
+        g.label,
+        ...Array.from(g.querySelectorAll('option')).map((o) => o.textContent!.trim()),
+      ]);
+    }
+
+    async function render(): Promise<void> {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+
+    it('groups the accounts by currency, on both sides', async () => {
+      await render();
+
+      expect(groups('sourceAccount')).toEqual([['EUR', 'Card', 'Cash'], ['USD', 'Dollars']]);
+      expect(groups('destAccount')).toEqual([['EUR', 'Card', 'Cash'], ['USD', 'Dollars']]);
     });
 
-    it('defaults the route to the first two accounts alphabetically and today as period', async () => {
+    it('keeps the currency heading when the destinations are down to one currency', async () => {
+      await render();
+      component.onSourceChange(usdAccountId);
+      await render();
+
+      expect(groups('destAccount')).toEqual([['EUR', 'Card', 'Cash']]);
+    });
+
+    it('starts on a placeholder for both accounts and blocks Save until both are chosen', async () => {
+      await render();
+      const shown = (name: 'sourceAccount' | 'destAccount') =>
+        accountSelect(name).selectedOptions[0]?.textContent!.trim();
+
+      expect(shown('sourceAccount')).toBe('Choose an account');
+      expect(shown('destAccount')).toBe('Choose an account');
+      expect(accountSelect('sourceAccount').selectedOptions[0].disabled).toBe(true);
+
+      component.onSourceAmountChange(10);
+      expect(component.canSubmit()).toBe(false);
+      expect(component.disabledReason()).toBe('Choose two accounts.');
+
+      accountSelect('sourceAccount').value = String(eurAccountId);
+      accountSelect('sourceAccount').dispatchEvent(new Event('change'));
+      await render();
+      expect(shown('sourceAccount')).toBe('Cash');
+      expect(component.canSubmit()).toBe(false);
+
+      accountSelect('destAccount').value = String(eur2AccountId);
+      accountSelect('destAccount').dispatchEvent(new Event('change'));
+      await render();
+      expect(shown('destAccount')).toBe('Card');
+      expect(component.canSubmit()).toBe(true);
+    });
+
+    it('returns the destination to the placeholder when the source takes its account', async () => {
+      await render();
+      component.onSourceChange(eurAccountId);
+      component.onDestChange(eur2AccountId);
+      await render();
+      component.onSourceChange(eur2AccountId);
+      await render();
+
+      expect(accountSelect('destAccount').selectedOptions[0]?.textContent!.trim()).toBe('Choose an account');
+    });
+
+    it('names the currency in the amount label only once a source is chosen', async () => {
+      await render();
+      const label = () => fixture.nativeElement.querySelector('input[name="sourceAmount"]').getAttribute('aria-label');
+      expect(label()).toBe('Amount');
+
+      component.onSourceChange(usdAccountId);
+      await render();
+      expect(label()).toBe('Amount (USD)');
+    });
+
+    it('defaults to a blank route and today as period', async () => {
       await component.ngOnInit();
 
-      // "Card" sorts before "Cash", whatever their creation order.
       const f = component.form();
-      expect(f.sourceAccountId).toBe(eur2AccountId);
-      expect(f.destAccountId).toBe(eurAccountId);
+      expect(f.sourceAccountId).toBe(0);
+      expect(f.destAccountId).toBe(0);
       expect(f.date).toBe(todayLocalISO());
       expect(f.period).toBe(getCurrentPeriod());
       expect(f.year).toBe(getCurrentYear());
@@ -281,6 +350,57 @@ describe('TransferFormComponent', () => {
       expect(exchangeRateService.getRate).not.toHaveBeenCalled();
       expect(component.form().exchangeRate).toBe(1);
       expect(rateSection()).toBeNull();
+    });
+
+    it('drops the rate when the pair changes to a shared currency', async () => {
+      fixture.detectChanges();
+      component.onSourceChange(usdAccountId);
+      component.onDestChange(eurAccountId);
+      component.onSourceAmountChange(100);
+      fixture.detectChanges();
+      await flush();
+      expect(component.form().destinationAmount).toBe(108);
+
+      component.onSourceChange(eur2AccountId);
+      fixture.detectChanges();
+      await flush();
+
+      expect(component.form().exchangeRate).toBe(1);
+      expect(component.form().destinationAmount).toBe(100);
+    });
+
+    it('ignores a rate that arrives after the pair changed to a shared currency', async () => {
+      let resolveRate!: (value: unknown) => void;
+      exchangeRateService.getRate.mockReturnValueOnce(new Promise((resolve) => (resolveRate = resolve)));
+      fixture.detectChanges();
+      component.onSourceChange(usdAccountId);
+      component.onDestChange(eurAccountId);
+      component.onSourceAmountChange(100);
+      fixture.detectChanges();
+
+      component.onSourceChange(eur2AccountId);
+      fixture.detectChanges();
+      resolveRate({ rate: 1.08, from: 'USD', to: 'EUR', date: '2026-08-26' });
+      await flush();
+
+      expect(component.form().exchangeRate).toBe(1);
+      expect(component.form().destinationAmount).toBe(100);
+    });
+
+    it('keeps the stored rate when editing a transfer whose account is deactivated', async () => {
+      const transfer = await transferService.create(
+        usdAccountId, eurAccountId, 100, new Date(2026, 7, 20), 8, '', 1.2, 2026,
+      );
+      fixture.componentRef.setInput(
+        'accounts',
+        (await db.accounts.toArray()).filter((a) => a.id !== usdAccountId),
+      );
+      fixture.detectChanges();
+      fixture.componentRef.setInput('editTransfer', transfer);
+      fixture.detectChanges();
+      await flush();
+
+      expect(component.form().exchangeRate).toBe(1.2);
     });
 
     it('recomputes the destination amount from a manually overridden rate', async () => {

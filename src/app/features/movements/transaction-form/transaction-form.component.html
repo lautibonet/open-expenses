@@ -23,9 +23,9 @@
               name="account"
               [attr.aria-label]="language.t('transactionForm.account')"
             >
-              @for (group of accountPickerGroups(); track group.labelKey) {
-                @if (accountPickerGroups().length > 1) {
-                  <optgroup [label]="language.t(group.labelKey)">
+              @for (group of accountPickerGroups(); track group.label) {
+                @if (group.label) {
+                  <optgroup [label]="group.label">
                     @for (acc of group.items; track acc.id) {
                       <option [value]="acc.id">{{ acc.name }} ({{ acc.currency }})</option>
                     }

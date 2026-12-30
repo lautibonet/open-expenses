@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { Account } from './account.model';
 import { Category, CategoryType } from './category.model';
-import { accountGroups, categoryGroups, sortAccounts, sortCategories } from './display-order';
+import { accountGroups, accountPickerGroups, categoryGroups, sortAccounts, sortCategories } from './display-order';
 
 function category(id: number, name: string, type: CategoryType): Category {
   return { id, name, type, active: true, createdAt: new Date() };
 }
 
-function account(id: number, name: string, kind: Account['kind'] = 'cash'): Account {
-  return { id, name, currency: 'EUR', initialBalance: 0, active: true, kind, createdAt: new Date() };
+function account(id: number, name: string, kind: Account['kind'] = 'cash', currency = 'EUR'): Account {
+  return { id, name, currency, initialBalance: 0, active: true, kind, createdAt: new Date() };
 }
 
 const names = (items: { name: string }[]) => items.map((i) => i.name);
@@ -77,5 +77,47 @@ describe('accountGroups', () => {
       'accountGroup.creditCard',
     ]);
     expect(accountGroups([account(1, 'Bank')], 'en').map((g) => g.labelKey)).toEqual(['accountGroup.cash']);
+  });
+});
+
+describe('accountPickerGroups', () => {
+  const pick = (accounts: Account[], allAccounts = accounts, baseCurrency = 'EUR') =>
+    accountPickerGroups(accounts, { allAccounts, baseCurrency, language: 'en', translate: (key) => key }).map((g) => [
+      g.label,
+      ...names(g.items),
+    ]);
+
+  const bank = account(1, 'Bank');
+  const visa = account(2, 'Visa', 'credit-card');
+  const amex = account(3, 'Amex', 'credit-card', 'USD');
+  const wallet = account(4, 'Wallet', 'cash', 'USD');
+  const pounds = account(5, 'Pounds', 'cash', 'GBP');
+
+  it('groups by currency, the Base Currency first, then by code, Cash Accounts before Credit Cards', () => {
+    expect(pick([amex, wallet, pounds, visa, bank])).toEqual([
+      ['EUR', 'Bank', 'Visa'],
+      ['GBP', 'Pounds'],
+      ['USD', 'Wallet', 'Amex'],
+    ]);
+    expect(pick([amex, pounds, bank], undefined, 'USD').map(([label]) => label)).toEqual(['USD', 'EUR', 'GBP']);
+  });
+
+  it('orders by code when no account is in the Base Currency', () => {
+    expect(pick([wallet, pounds]).map(([label]) => label)).toEqual(['GBP', 'USD']);
+  });
+
+  it('groups by kind with a single currency', () => {
+    expect(pick([visa, bank])).toEqual([
+      ['accountGroup.cash', 'Bank'],
+      ['accountGroup.creditCard', 'Visa'],
+    ]);
+  });
+
+  it('shows no heading with a single currency and a single kind', () => {
+    expect(pick([bank])).toEqual([[null, 'Bank']]);
+  });
+
+  it('keeps the currency heading when the offered accounts are down to one currency', () => {
+    expect(pick([bank, visa], [bank, visa, wallet])).toEqual([['EUR', 'Bank', 'Visa']]);
   });
 });

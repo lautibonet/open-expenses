@@ -55,14 +55,14 @@
         </svg>
       </div>
       <h1 class="poster-lines">
-        @for (line of copy().posterLines; track line) {
+        @for (line of copy().posterLines; track $index) {
           <span>{{ line }}</span>
         }
       </h1>
     </section>
 
     <section class="poster-no">
-      @for (line of copy().posterNoLines; track line) {
+      @for (line of copy().posterNoLines; track $index) {
         <p class="no-line">{{ line }}</p>
       }
     </section>

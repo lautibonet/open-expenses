@@ -81,7 +81,9 @@
     />
   </ng-template>
 
-  @if (showForm() === 'transaction') {
+  <!-- GLOSSARY.md, Default Account: the form picks its starting account once,
+       when it opens, so a request made before the data arrives waits for it. -->
+  @if (showForm() === 'transaction' && isLoaded()) {
     @if (isMobileLayout()) {
       <app-bottom-sheet
         [label]="language.t('transactionForm.sheetAria')"
@@ -99,6 +101,7 @@
       [accounts]="accounts()"
       [categories]="pickableCategories()"
       [baseCurrency]="baseCurrency()"
+      [defaultAccountId]="defaultAccountId()"
       [editTransaction]="editTransaction()"
       [initialDraft]="transactionRestore()"
       [inSheet]="isMobileLayout()"
@@ -170,9 +173,9 @@
           {{ language.t('movements.account') }}
           <select [ngModel]="filterAccount() ?? 0" (ngModelChange)="filterAccount.set(+$event || null)">
             <option [value]="0">{{ language.t('movements.allAccounts') }}</option>
-            @for (group of accountFilterGroups(); track group.labelKey) {
-              @if (accountFilterGroups().length > 1) {
-                <optgroup [label]="language.t(group.labelKey)">
+            @for (group of accountFilterGroups(); track group.label) {
+              @if (group.label) {
+                <optgroup [label]="group.label">
                   @for (acc of group.items; track acc.id) {
                     <option [value]="acc.id">{{ acc.name }}</option>
                   }

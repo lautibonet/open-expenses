@@ -1,4 +1,5 @@
 @use '../../shared/styles/patterns' as *;
+@use './row-styles' as *;
 
 .settings {
   padding-bottom: 1rem;
@@ -37,68 +38,23 @@ app-erase-card {
   }
 }
 
-/* Add and edit forms share one grammar: every field carries its caps label
-   above it, fields lay out in a responsive grid whose tracks collapse under
-   the card width, and the commit/cancel pair owns a full-width row beneath
-   them. Creation is revealed by a New button that occupies the same slot
-   when hidden. */
+/* Creation is revealed by a New button that occupies the same slot when
+   hidden. */
 .inline-form,
 .edit-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
-  gap: var(--space-md);
-  min-width: 0;
+  @extend %settings-field-grid;
 }
 
 .inline-form {
   margin-bottom: var(--space-md);
 }
 
-.inline-form .field,
-.edit-grid .field {
-  @extend %labeled-field;
-
-  min-width: 0;
+.form-actions {
+  @extend %settings-action-row;
 }
 
-.inline-form .field-label,
-.edit-grid .field-label {
-  @extend %labeled-field-label;
-}
-
-.inline-form .input,
-.edit-grid .input {
-  @extend %field;
-
-  width: 100%;
-}
-
-/* Derived, non-editable values (a card's currency) read as a labeled field
-   but carry no control chrome; the height pins them level with the inputs. */
-.field-static {
-  @extend %mono-data;
-
-  display: flex;
-  align-items: center;
-  min-height: calc(var(--type-body) * var(--leading-body) + 1rem + 2px);
-  color: var(--on-surface-variant);
-}
-
-/* The commit/cancel pair owns its own full-width row, so the short dashed
-   submit never sits short and low beside the taller fields. */
-.form-actions,
 .edit-actions {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-}
-
-/* The inline-form is a grid, so its gap already clears the action row from
-   the fields above. The edit state stacks grid then actions as blocks, so
-   the tick/X pair needs its own clearance. */
-.edit-actions {
-  margin-top: var(--space-md);
+  @extend %settings-edit-actions;
 }
 
 .btn.add-toggle {
@@ -140,9 +96,6 @@ app-erase-card {
   @extend %icon-btn;
 }
 
-/* Accounts: bordered tile rows; name, currency and opening balance are
-   display-by-default, edits open from the pencil into an expanded edit
-   state; deactivation is the icon confirm flow. */
 .account-list,
 .category-list {
   list-style: none;
@@ -153,23 +106,13 @@ app-erase-card {
   gap: var(--space-sm);
 }
 
-.account-row,
 .category-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-md);
-  flex-wrap: wrap;
-  border: var(--border-hard);
-  padding: var(--space-sm) var(--space-md);
+  @extend %settings-row;
 
   &.inactive {
-    opacity: 0.6;
-    background: var(--surface-container-low);
+    @extend %settings-row-inactive;
   }
-}
 
-.category-row {
   &.stripe-income {
     @extend %stripe-income;
   }
@@ -179,84 +122,16 @@ app-erase-card {
   }
 }
 
-.account-main,
 .category-main {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
+  @extend %settings-row-main;
 }
 
-.account-name,
 .category-name {
-  align-self: flex-start;
-  font-weight: 600;
-  color: var(--on-surface);
+  @extend %settings-row-name;
 }
 
-.account-name {
-  display: inline-block;
-  margin-bottom: var(--space-xs);
-}
-
-/* Name and its status flow as one line of text on a phone, so a long name
-   wraps into the status naturally ("N26 - Active"). On desktop the status
-   keeps its place among the row actions, so the inline copy stays hidden. */
-.account-heading {
-  display: block;
-  min-width: 0;
-}
-
-.account-status-inline {
-  display: none;
-}
-
-.account-meta {
-  @extend %mono-data;
-
-  display: flex;
-  gap: var(--space-sm);
-  color: var(--on-surface-variant);
-}
-
-/* Both account and card rows render their metadata as labeled pairs instead
-   of one mono run — currency plus initial balance on a cash account, currency,
-   an optional limit, and the starting debt on a card. The label takes the
-   caps-metadata register, the value the data register: mono for the figures.
-   Pairs wrap as units, so a long value can neither crush itself into a ragged
-   column nor shove the rest of the line. */
-.account-meta.card-meta {
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-xs) var(--space-md);
-  font-family: var(--font-ui);
-  font-variant-numeric: normal;
-}
-
-.card-meta-field {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-xs);
-}
-
-.card-meta-label {
-  @extend %caps-label-muted;
-
-  white-space: nowrap;
-}
-
-.card-meta-value {
-  @extend %mono-data;
-
-  color: var(--on-surface-variant);
-}
-
-/* Expanded edit state: the same labeled field grid as the add forms, with
-   the tick/X confirm grammar on its own row and the validation error
-   rendered inline. */
 .edit-state {
-  flex: 1 1 100%;
-  min-width: 0;
+  @extend %settings-edit-state;
 }
 
 /* Single-line edit rows outside the CRUD grids (the base-currency card):
@@ -297,26 +172,7 @@ app-erase-card {
 }
 
 .edit-error {
-  margin: var(--space-xs) 0 0;
-  font-size: var(--type-caption);
-  color: var(--error);
-}
-
-/* Issue #175 paired-deletion warning: under the card row, in the confirm
-   step, saying the payment category is deleted together with the card. */
-.paired-category-warning {
-  flex: 1 1 100%;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  flex-wrap: wrap;
-
-  p {
-    margin: 0;
-    font-size: var(--type-caption);
-    color: var(--error);
-  }
+  @extend %settings-edit-error;
 }
 
 .card-value {
@@ -340,20 +196,10 @@ app-erase-card {
   color: var(--on-surface-variant);
 }
 
-.account-side,
 .category-side {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  /* Keeps the row actions pinned right when a long card row wraps them
-     onto their own line (a lone wrapped item falls to flex-start under
-     the row's space-between otherwise). */
-  margin-left: auto;
+  @extend %settings-row-side;
 }
 
-.account-status,
 .category-status {
   @extend %caps-label-muted;
 }
@@ -375,15 +221,6 @@ app-erase-card {
 @media (max-width: 768px) {
   .settings-top-row {
     grid-template-columns: 1fr;
-  }
-}
-
-/* Under one thumb-width the labeled field grid drops to a single column, the
-   same collapse the capture forms take (#100). */
-@media (max-width: 480px) {
-  .inline-form,
-  .edit-grid {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -410,32 +247,5 @@ app-erase-card {
 
   .settings .consent {
     min-height: 2.75rem;
-  }
-
-  /* The labeled metadata pairs are wider than the old mono run, so on a
-     phone they wrap mid-line and read ragged. Lay them out as a tidy grid
-     of label-over-value fields instead: columns align top, each pair holds
-     together as one unit. */
-  .account-meta.card-meta {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
-    gap: var(--space-sm) var(--space-md);
-    width: 100%;
-  }
-
-  .card-meta-field {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0;
-  }
-
-  /* The status rides the name line — "N26 - Active" — and the side copy
-     steps aside so it is announced once. */
-  .account-status-inline {
-    display: inline;
-  }
-
-  .account-status-side {
-    display: none;
   }
 }

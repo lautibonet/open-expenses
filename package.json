@@ -8,8 +8,11 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "test:quiet": "node scripts/test-quiet.mjs",
+    "check": "npm run check:waits && npm run knip && npm run typecheck && npm run test:quiet",
+    "check:waits": "node scripts/check-fixed-waits.mjs",
     "typecheck": "ng build --configuration=development 2>&1",
     "e2e": "playwright test --project=chromium --project=firefox",
+    "e2e:quiet": "node scripts/e2e-quiet.mjs",
     "knip": "knip --no-progress"
   },
   "private": true,

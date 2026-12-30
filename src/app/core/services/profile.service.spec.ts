@@ -166,4 +166,25 @@ describe('ProfileService', () => {
       expect(await service.getLanguage()).toBe('en');
     });
   });
+
+  describe('Default Account', () => {
+    it('is absent until one is chosen', async () => {
+      await service.completeOnboarding('EUR');
+      expect(await service.getDefaultAccountId()).toBeNull();
+    });
+
+    it('keeps only the latest choice', async () => {
+      await service.completeOnboarding('EUR');
+      await service.setDefaultAccountId(1);
+      await service.setDefaultAccountId(2);
+      expect(await service.getDefaultAccountId()).toBe(2);
+    });
+
+    it('can be cleared', async () => {
+      await service.completeOnboarding('EUR');
+      await service.setDefaultAccountId(1);
+      await service.setDefaultAccountId(null);
+      expect(await service.getDefaultAccountId()).toBeNull();
+    });
+  });
 });

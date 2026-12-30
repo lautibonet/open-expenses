@@ -72,6 +72,17 @@ export class ProfileService {
     return profile?.baseCurrency ?? 'EUR';
   }
 
+  /* The Default Account's id, even while that Account is deactivated. */
+  async getDefaultAccountId(): Promise<number | null> {
+    const profile = await this.get();
+    return profile?.defaultAccountId ?? null;
+  }
+
+  /* Replaces any earlier choice; null clears it. */
+  async setDefaultAccountId(accountId: number | null): Promise<void> {
+    await db.profile.update(this.PROFILE_ID, { defaultAccountId: accountId ?? undefined });
+  }
+
   async updateLanguage(language: Language): Promise<void> {
     await db.profile.update(this.PROFILE_ID, { language });
   }

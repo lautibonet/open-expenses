@@ -6,4 +6,7 @@ export interface Profile {
   language: Language;
   onboardingCompleted: boolean;
   lastBackupAt: Date | null;
+  /* GLOSSARY.md, Default Account: absent when none is chosen. One reference
+     here, not a flag per Account, so there can never be two. */
+  defaultAccountId?: number;
 }

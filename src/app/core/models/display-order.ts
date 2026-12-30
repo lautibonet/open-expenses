@@ -5,7 +5,8 @@ import { Language, localeFor } from '../types/language.type';
 /* GLOSSARY.md, Account and Category: wherever they are listed, Accounts come
    Cash Accounts first, then Credit Cards, and Categories Expense first, then
    Income — each group alphabetical in the active Language, ignoring letter
-   case and accents. Every list and picker shares this one rule. */
+   case and accents. Every list shares this one rule; the account pickers
+   group by currency on top of it (accountPickerGroups). */
 
 /* A run of items listed under one heading. `labelKey` is a translation key. */
 export interface DisplayGroup<T> {
@@ -43,6 +44,47 @@ export function accountGroups(accounts: readonly Account[], language: Language):
     { labelKey: 'accountGroup.cash', belongs: (a) => !isCreditCard(a) },
     { labelKey: 'accountGroup.creditCard', belongs: (a) => isCreditCard(a) },
   ]);
+}
+
+/* A run of picker options. `label` is display text, null for no heading. */
+export interface PickerGroup<T> {
+  label: string | null;
+  items: T[];
+}
+
+export interface AccountPickerContext {
+  /* Every Account the user can pick from. It alone decides how to group, so a
+     picker offering only some of them keeps the same kind of headings. */
+  allAccounts: readonly Account[];
+  baseCurrency: string;
+  language: Language;
+  translate: (key: string) => string;
+}
+
+/* GLOSSARY.md, Account: when the user's Accounts span several currencies, a
+   picker groups them by currency, the Base Currency first and the rest by
+   code. With a single currency it groups them by kind, with headings only
+   when both kinds are present. */
+export function accountPickerGroups(
+  accounts: readonly Account[],
+  { allAccounts, baseCurrency, language, translate }: AccountPickerContext,
+): PickerGroup<Account>[] {
+  const currencies = [...new Set(allAccounts.map((a) => a.currency))];
+  if (currencies.length > 1) {
+    const rank = (currency: string) => (currency === baseCurrency ? 0 : 1);
+    return currencies
+      .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'en'))
+      .map((currency) => ({
+        label: currency,
+        items: sortAccounts(accounts.filter((a) => a.currency === currency), language),
+      }))
+      .filter((g) => g.items.length > 0);
+  }
+  const groups = accountGroups(accounts, language);
+  return groups.map((g) => ({
+    label: groups.length > 1 ? translate(g.labelKey) : null,
+    items: g.items,
+  }));
 }
 
 export function sortCategories(categories: readonly Category[], language: Language): Category[] {
