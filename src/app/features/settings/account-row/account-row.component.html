@@ -1,0 +1,204 @@
+@if (editing(); as draft) {
+  <div class="edit-state">
+    <div class="edit-grid">
+      <label class="field">
+        <span class="field-label">{{ language.t('settings.name') }}</span>
+        <input
+          #nameInput
+          type="text"
+          [ngModel]="draft.name"
+          (ngModelChange)="nameChanged.emit($event)"
+          (keydown.enter)="editSaved.emit()"
+          (keydown.escape)="editCancelled.emit()"
+          class="input"
+          [attr.aria-label]="language.t('settings.name')"
+        />
+      </label>
+      <!-- An account's balance comes before its currency; a card's opening
+           debt comes after it, next to the limit. -->
+      @if (!isCard()) {
+        <ng-container [ngTemplateOutlet]="balanceField" />
+      }
+      <div class="field">
+        <span class="field-label">{{ language.t('settings.currency') }}</span>
+        @if (draft.currencyLocked) {
+          <span class="field-static">{{ draft.currency }}</span>
+        } @else {
+          <select
+            [ngModel]="draft.currency"
+            (ngModelChange)="currencyChanged.emit($event)"
+            (keydown.enter)="editSaved.emit()"
+            (keydown.escape)="editCancelled.emit()"
+            class="input"
+            [attr.aria-label]="language.t('settings.accountCurrencyAria')"
+          >
+            @for (currency of supportedCurrencies; track currency) {
+              <option [value]="currency">{{ currency }}</option>
+            }
+          </select>
+        }
+      </div>
+      @if (isCard()) {
+        <ng-container [ngTemplateOutlet]="balanceField" />
+        <label class="field">
+          <span class="field-label">{{ language.t('settings.limit') }}</span>
+          <input
+            type="number"
+            [ngModel]="draft.limit"
+            (ngModelChange)="limitChanged.emit($event)"
+            (keydown.enter)="editSaved.emit()"
+            (keydown.escape)="editCancelled.emit()"
+            class="input"
+            [attr.aria-label]="language.t('settings.limit')"
+          />
+        </label>
+      }
+      <ng-template #balanceField>
+        <label class="field">
+          <span class="field-label">{{ language.t(copy().balance) }}</span>
+          <input
+            type="number"
+            [ngModel]="draft.initialBalance"
+            (ngModelChange)="balanceChanged.emit($event)"
+            (keydown.enter)="editSaved.emit()"
+            (keydown.escape)="editCancelled.emit()"
+            class="input"
+            [attr.aria-label]="language.t(copy().balance)"
+          />
+        </label>
+      </ng-template>
+    </div>
+    <div class="edit-actions">
+      <button
+        type="button"
+        class="btn small primary icon-btn"
+        (click)="editSaved.emit()"
+        [attr.aria-label]="language.t('settings.confirmEditAria')"
+        [title]="language.t('settings.confirmEditAria')"
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false">
+          <path
+            d="M20 6 9 17l-5-5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
+      <button
+        type="button"
+        class="btn small icon-btn"
+        (click)="editCancelled.emit()"
+        [attr.aria-label]="language.t('settings.cancelEditAria')"
+        [title]="language.t('settings.cancelEditAria')"
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false">
+          <path
+            d="M18 6 6 18M6 6l12 12"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
+    </div>
+    @if (editError()) {
+      <p class="edit-error" role="alert">{{ editError() }}</p>
+    }
+  </div>
+} @else {
+  <div class="account-main">
+    <span class="account-heading">
+      <span class="account-name">{{ account().name }}</span>
+      <span class="account-status account-status-inline">
+        - {{ account().active ? language.t('settings.active') : language.t('settings.inactive') }}
+      </span>
+    </span>
+    <span class="account-meta card-meta">
+      <span class="card-meta-field">
+        <span class="card-meta-label">{{ language.t('settings.currency') }}</span>
+        <span class="card-meta-value">{{ account().currency }}</span>
+      </span>
+      @if (isCard() && account().limit != null) {
+        <span class="card-meta-field">
+          <span class="card-meta-label">{{ language.t('settings.limit') }}</span>
+          <span class="card-meta-value">{{ account().limit }}</span>
+        </span>
+      }
+      <span class="card-meta-field">
+        <span class="card-meta-label">{{ language.t(copy().balance) }}</span>
+        <span class="card-meta-value">{{ account().initialBalance }}</span>
+      </span>
+    </span>
+  </div>
+  <div class="account-side">
+    <span class="account-status account-status-side">
+      {{ account().active ? language.t('settings.active') : language.t('settings.inactive') }}
+    </span>
+    @if (account().active) {
+      <!-- GLOSSARY.md, Default Account: one star per active Account. -->
+      <button
+        type="button"
+        class="btn small icon-btn"
+        [attr.aria-pressed]="isDefault()"
+        (click)="defaultToggled.emit()"
+        [attr.aria-label]="language.t('settings.defaultAccountAria')"
+        [title]="language.t('settings.defaultAccountAria')"
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false">
+          <path
+            d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"
+            [attr.fill]="isDefault() ? 'currentColor' : 'none'"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
+      <button
+        type="button"
+        class="btn small icon-btn"
+        [attr.data-edit-pencil]="target().kind + '-' + target().id"
+        (click)="editRequested.emit()"
+        [attr.aria-label]="language.t(copy().editAria)"
+        [title]="language.t(copy().editAria)"
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false">
+          <path
+            d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"
+            fill="currentColor"
+          />
+        </svg>
+      </button>
+    } @else {
+      <button class="btn small" (click)="reactivated.emit()">
+        {{ language.t('settings.reactivate') }}
+      </button>
+    }
+    <app-delete-controls
+      [flow]="flow()"
+      [target]="target()"
+      (requested)="deleteRequested.emit()"
+      (confirmed)="deleteConfirmed.emit()"
+    />
+  </div>
+  <app-delete-refusal
+    [flow]="flow()"
+    [target]="target()"
+    [active]="account().active"
+    (deactivate)="deactivated.emit()"
+  />
+  @if (pairedCategoryToDelete() && flow().isConfirming(target())) {
+    <!-- Issue #175: the paired-deletion pre-check says the payment
+         category goes with the card, so the confirm warns visibly. -->
+    <div class="paired-category-warning" role="alert">
+      <p>
+        {{ language.t('settings.cardDeletePairedWarning', { name: pairedCategoryToDelete() }) }}
+      </p>
+    </div>
+  }
+}

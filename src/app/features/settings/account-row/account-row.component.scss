@@ -1,0 +1,185 @@
+@use '../../../shared/styles/patterns' as *;
+@use '../row-styles' as *;
+
+:host {
+  @extend %settings-row;
+}
+
+:host(.inactive) {
+  @extend %settings-row-inactive;
+}
+
+.edit-state {
+  @extend %settings-edit-state;
+}
+
+.edit-grid {
+  @extend %settings-field-grid;
+}
+
+.edit-actions {
+  @extend %settings-edit-actions;
+}
+
+.edit-error {
+  @extend %settings-edit-error;
+}
+
+/* A currency locked by movements (ADR 0022) reads as a labeled field but
+   carries no control chrome; the height pins it level with the inputs. */
+.field-static {
+  @extend %mono-data;
+
+  display: flex;
+  align-items: center;
+  min-height: calc(var(--type-body) * var(--leading-body) + 1rem + 2px);
+  color: var(--on-surface-variant);
+}
+
+.btn {
+  @extend %btn-base;
+
+  &.primary {
+    @extend %btn-primary;
+  }
+
+  &.small {
+    @extend %btn-small;
+  }
+}
+
+/* Icon-only star, pencil and tick/X affordances. */
+.icon-btn {
+  @extend %icon-btn;
+}
+
+.account-main {
+  @extend %settings-row-main;
+}
+
+.account-name {
+  @extend %settings-row-name;
+
+  display: inline-block;
+  margin-bottom: var(--space-xs);
+}
+
+/* Name and its status flow as one line of text on a phone, so a long name
+   wraps into the status naturally ("N26 - Active"). On desktop the status
+   keeps its place among the row actions, so the inline copy stays hidden. */
+.account-heading {
+  display: block;
+  min-width: 0;
+}
+
+.account-status {
+  @extend %caps-label-muted;
+}
+
+.account-status-inline {
+  display: none;
+}
+
+.account-meta {
+  @extend %mono-data;
+
+  color: var(--on-surface-variant);
+}
+
+/* Both account and card rows render their metadata as labeled pairs instead
+   of one mono run — currency plus initial balance on a cash account, currency,
+   an optional limit, and the starting debt on a card. The label takes the
+   caps-metadata register, the value the data register: mono for the figures.
+   Pairs wrap as units, so a long value can neither crush itself into a ragged
+   column nor shove the rest of the line. */
+.account-meta.card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-xs) var(--space-md);
+  font-family: var(--font-ui);
+  font-variant-numeric: normal;
+}
+
+.card-meta-field {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-xs);
+}
+
+.card-meta-label {
+  @extend %caps-label-muted;
+
+  white-space: nowrap;
+}
+
+.card-meta-value {
+  @extend %mono-data;
+
+  color: var(--on-surface-variant);
+}
+
+.account-side {
+  @extend %settings-row-side;
+}
+
+/* Issue #175 paired-deletion warning: under the card row, in the confirm
+   step, saying the payment category is deleted together with the card. */
+.paired-category-warning {
+  flex: 1 1 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+
+  p {
+    margin: 0;
+    font-size: var(--type-caption);
+    color: var(--error);
+  }
+}
+
+/* Touch ergonomics, as on the rest of Settings: ghost row actions at the
+   44px thumb minimum, while the edit-state tick keeps its blue box. Three
+   classes, so the ghost geometry beats the .btn.small padding. */
+@include touch-targets {
+  .btn.icon-btn:not(.primary) {
+    @include ghost-row-actions;
+  }
+
+  .btn.primary.icon-btn {
+    @include boxed-row-action;
+  }
+
+  .btn.small {
+    min-height: 2.75rem;
+  }
+
+  /* The labeled metadata pairs are wider than the old mono run, so on a
+     phone they wrap mid-line and read ragged. Lay them out as a tidy grid
+     of label-over-value fields instead: columns align top, each pair holds
+     together as one unit. */
+  .account-meta.card-meta {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+    gap: var(--space-sm) var(--space-md);
+    width: 100%;
+  }
+
+  .card-meta-field {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+
+  /* The status rides the name line — "N26 - Active" — and the side copy
+     steps aside so it is announced once. */
+  .account-status-inline {
+    display: inline;
+  }
+
+  .account-status-side {
+    display: none;
+  }
+}

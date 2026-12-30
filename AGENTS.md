@@ -22,6 +22,14 @@ Version bumps and GitHub Releases tied to `v*` tags, published automatically by 
 
 `npm run test:quiet -- <spec path>...` runs specs once with plain output (no colour codes, failures and summary only); with no path it runs the full suite.
 
+Components render as soon as `createComponent` runs: seed the database first, then wait with `vi.waitFor`.
+
+`npm run check:waits` fails when a unit spec gains a fixed wait (a sleep).
+
+## End-to-end tests
+
+`npm run e2e:quiet -- <spec path>...` runs Playwright once with plain output and exits by itself, also on failure; it accepts Playwright flags such as `--project=chromium`, and with no path it runs the full suite.
+
 ## Language
 
 The code must be in English (e.g., names of methods, variables, constants, etc.). This does not apply to translations into other languages.

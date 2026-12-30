@@ -9,7 +9,6 @@ import {
   viewChild,
   WritableSignal,
 } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AccountService } from '../../core/services/account.service';
 import {
@@ -33,28 +32,10 @@ import { BackupCardComponent } from './backup-card/backup-card.component';
 import { LanguageCardComponent } from './language-card/language-card.component';
 import { EraseCardComponent } from './erase-card/erase-card.component';
 import { DismissibleAlertComponent } from '../../shared/components/dismissible-alert/dismissible-alert.component';
+import { AccountEditState, AccountRowComponent } from './account-row/account-row.component';
 import { createDeleteFlow } from './delete-flow';
 import { DeleteControlsComponent } from './delete-controls/delete-controls.component';
 import { DeleteRefusalComponent } from './delete-controls/delete-refusal.component';
-
-interface AccountEditState {
-  id: number;
-  name: string;
-  currency: string;
-  /* ADR 0022: an account's currency can change only while it has no
-     movements; locked accounts show it as static text. */
-  currencyLocked: boolean;
-  initialBalance: number;
-}
-
-interface CardEditState {
-  id: number;
-  name: string;
-  currency: string;
-  currencyLocked: boolean;
-  initialBalance: number;
-  limit: number | null;
-}
 
 interface CategoryEditState {
   id: number;
@@ -67,11 +48,11 @@ type PencilTarget = { kind: 'account' | 'card' | 'category' | 'base-currency'; i
   selector: 'app-settings',
   imports: [
     FormsModule,
-    NgTemplateOutlet,
     BackupCardComponent,
     LanguageCardComponent,
     EraseCardComponent,
     DismissibleAlertComponent,
+    AccountRowComponent,
     DeleteControlsComponent,
     DeleteRefusalComponent,
   ],
@@ -121,7 +102,7 @@ export class SettingsComponent implements OnInit {
   errorMessage = signal('');
   statusEpoch = signal(0);
   editingAccount = signal<AccountEditState | null>(null);
-  editingCard = signal<CardEditState | null>(null);
+  editingCard = signal<AccountEditState | null>(null);
   editingCategory = signal<CategoryEditState | null>(null);
   editingBaseCurrency = signal(false);
   /* ADR 0025: read-only while any Transaction or Transfer exists. */
@@ -140,25 +121,21 @@ export class SettingsComponent implements OnInit {
   });
   pageNotice = signal('');
 
-  accountNameInput = viewChild<ElementRef<HTMLInputElement>>('accountNameInput');
-  cardNameInput = viewChild<ElementRef<HTMLInputElement>>('cardNameInput');
   categoryNameInput = viewChild<ElementRef<HTMLInputElement>>('categoryNameInput');
   baseCurrencySelect = viewChild<ElementRef<HTMLSelectElement>>('baseCurrencySelect');
   newAccountNameInput = viewChild<ElementRef<HTMLInputElement>>('newAccountNameInput');
   newCardNameInput = viewChild<ElementRef<HTMLInputElement>>('newCardNameInput');
   newCategoryNameInput = viewChild<ElementRef<HTMLInputElement>>('newCategoryNameInput');
 
-  /* Which item each edit state has open: a computed only notifies when its
-     value changes, so typing into an open edit state never re-runs the
-     focus effects below. */
-  private editingAccountId = computed(() => this.editingAccount()?.id ?? null);
-  private editingCardId = computed(() => this.editingCard()?.id ?? null);
+  /* Which category is being edited: a computed only notifies when its value
+     changes, so typing into the open edit state never re-runs the focus
+     effect below. */
   private editingCategoryId = computed(() => this.editingCategory()?.id ?? null);
 
   /* On open, focus the first input of the expanded edit state or of the
-     New-button-revealed add form. One effect per surface, each tracking only
-     whether it is open, so editing one surface never steals focus for
-     another. The view query is tracked too: the input exists only once the
+     New-button-revealed add form; an account row focuses its own. One effect
+     per surface, each tracking only whether it is open, so editing one
+     surface never steals focus for another. The view query is tracked too: the input exists only once the
      opened state has rendered, and the query changes only when it appears. */
   private focusOnOpen(isOpen: () => unknown, target: () => ElementRef<HTMLElement> | undefined) {
     return effect(() => {
@@ -168,8 +145,6 @@ export class SettingsComponent implements OnInit {
     });
   }
 
-  private focusAccountEdit = this.focusOnOpen(this.editingAccountId, this.accountNameInput);
-  private focusCardEdit = this.focusOnOpen(this.editingCardId, this.cardNameInput);
   private focusCategoryEdit = this.focusOnOpen(this.editingCategoryId, this.categoryNameInput);
   private focusBaseCurrencyEdit = this.focusOnOpen(this.editingBaseCurrency, this.baseCurrencySelect);
   private focusNewAccount = this.focusOnOpen(this.addingAccount, this.newAccountNameInput);
@@ -253,7 +228,7 @@ export class SettingsComponent implements OnInit {
      flashes an editable field that the service would refuse. Failures leave
      the field locked — a closed database must not surface as an error. */
   private async resolveCurrencyLock(
-    target: WritableSignal<AccountEditState | CardEditState | null>,
+    target: WritableSignal<AccountEditState | null>,
   ): Promise<void> {
     const id = target()?.id;
     if (id === undefined) return;

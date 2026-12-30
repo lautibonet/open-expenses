@@ -1,7 +1,7 @@
 name: CI
 
-# The guardrail for every change: typecheck, unit tests and unused-code
-# check in one job, the Playwright suite in another. Deploy stays in
+# The guardrail for every change: typecheck, fixed-wait check, unit tests and
+# unused-code check in one job, the Playwright suite in another. Deploy stays in
 # deploy.yml and does not wait on these.
 
 on:
@@ -35,6 +35,9 @@ jobs:
 
       - name: Typecheck
         run: npm run typecheck
+
+      - name: No new fixed waits in unit specs
+        run: npm run check:waits
 
       - name: Unit tests
         run: npm run test:quiet
