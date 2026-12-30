@@ -7,6 +7,7 @@ import { Language } from '../types/language.type';
 import { namesMatch } from '../models/name-uniqueness';
 import { accountHasMovements } from '../services/account-movements';
 import { categoryHasTransactions } from '../services/category.service';
+import { clearDefaultAccount } from '../services/default-account';
 import {
   PaymentCard,
   newPaymentCategory,
@@ -156,9 +157,11 @@ export function planCardDeletion(cardId: number): Promise<CardDeletionPlan> {
 
 /* Deletes the card by the same plan, decided again inside the transaction so
    a movement recorded since the confirm step refuses rather than throws. The
-   card and its unused paired category vanish together or not at all. */
+   card, its unused paired category and its place as the Default Account go
+   together or not at all. */
 export function deleteCard(cardId: number): Promise<CardDeletionPlan> {
-  return db.transaction('rw', db.accounts, db.categories, db.transactions, db.transfers, async () => {
+  const tables = [db.accounts, db.categories, db.transactions, db.transfers, db.profile];
+  return db.transaction('rw', tables, async () => {
     const card = await db.accounts.get(cardId);
     if (!card) {
       throw new TranslationError('errors.accountNotFound');
@@ -168,6 +171,7 @@ export function deleteCard(cardId: number): Promise<CardDeletionPlan> {
       return plan;
     }
     await db.accounts.delete(cardId);
+    await clearDefaultAccount(cardId);
     if (plan.category === 'delete') {
       await db.categories.delete(card.paymentCategoryId!);
     }

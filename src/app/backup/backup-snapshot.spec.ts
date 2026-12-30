@@ -150,6 +150,18 @@ describe('backup-snapshot', () => {
       const profile = await db.profile.get(1);
       expect(profile?.language).toBe('es');
     });
+
+    it('round-trips the Default Account through backup and restore', async () => {
+      const accountId = await db.accounts.add({ name: 'Cash', currency: 'EUR', initialBalance: 0, active: true, kind: 'cash', createdAt: new Date() });
+      await db.profile.add({ id: 1, baseCurrency: 'EUR', language: 'en', onboardingCompleted: true, lastBackupAt: null, defaultAccountId: accountId });
+
+      const restored = parseSnapshot(stringifySnapshot(await createSnapshot()));
+      await db.profile.clear();
+      await overwriteLocalDb(restored);
+
+      const profile = await db.profile.get(1);
+      expect((await db.accounts.get(profile!.defaultAccountId!))?.name).toBe('Cash');
+    });
   });
 
   describe('overwriteLocalDb', () => {

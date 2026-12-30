@@ -567,6 +567,37 @@ describe('MovementsComponent - direction arrows and display amounts', () => {
     vi.restoreAllMocks();
   });
 
+  it('opens a new Transaction on the Default Account', async () => {
+    await profileService.completeOnboarding('EUR');
+    await profileService.setDefaultAccountId(usdAccountId);
+    await component.ngOnInit();
+    component.openTransactionForm();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const select = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>(
+      'app-transaction-form select[name="account"]',
+    )!;
+    expect(select.selectedOptions[0].textContent).toContain('Cash USD');
+  });
+
+  it('opens on the Default Account even when requested before the data has loaded', async () => {
+    await profileService.completeOnboarding('EUR');
+    await profileService.setDefaultAccountId(usdAccountId);
+    const opened = TestBed.createComponent(MovementsComponent);
+    opened.componentInstance.openTransactionForm();
+    opened.detectChanges();
+    expect(opened.componentInstance.isLoaded()).toBe(false);
+
+    await vi.waitFor(() => {
+      opened.detectChanges();
+      const select = (opened.nativeElement as HTMLElement).querySelector<HTMLSelectElement>(
+        'app-transaction-form select[name="account"]',
+      );
+      expect(select?.selectedOptions[0]?.textContent).toContain('Cash USD');
+    });
+  });
+
   it('should show positive amount for expenses (no minus prefix)', async () => {
     const period = getCurrentPeriod();
     await transactionService.create(eurAccountId, expenseCategoryId, 500, new Date(), period);

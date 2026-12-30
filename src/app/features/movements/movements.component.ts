@@ -69,6 +69,7 @@ export class MovementsComponent implements OnInit, OnDestroy {
   movementAnnouncement = signal('');
   months = MONTH_NUMBERS;
   accounts = signal<Account[]>([]);
+  defaultAccountId = signal<number | null>(null);
   /* Every Account, active or not, for resolving movement names and for the
      cash-basis KPI classification: a Deactivated Credit Card keeps its past
      purchases, which must still stay out of Income, Expenses, and Net. */
@@ -329,6 +330,7 @@ export class MovementsComponent implements OnInit, OnDestroy {
   private async loadAll(linkedScope: Scope | null = null): Promise<void> {
     try {
       this.baseCurrency.set(await this.profileService.getBaseCurrency());
+      this.defaultAccountId.set(await this.profileService.getDefaultAccountId());
       this.accounts.set(await this.accountService.getActive());
       this.allAccounts.set(await this.accountService.getAll());
       this.categories.set(await this.categoryService.getActive());

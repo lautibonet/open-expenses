@@ -9,6 +9,7 @@ import {
   viewChild,
   WritableSignal,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AccountService } from '../../core/services/account.service';
 import {
@@ -66,6 +67,7 @@ type PencilTarget = { kind: 'account' | 'card' | 'category' | 'base-currency'; i
   selector: 'app-settings',
   imports: [
     FormsModule,
+    NgTemplateOutlet,
     BackupCardComponent,
     LanguageCardComponent,
     EraseCardComponent,
@@ -87,6 +89,7 @@ export class SettingsComponent implements OnInit {
   supportedCurrencies = SUPPORTED_CURRENCIES;
   accounts = signal<Account[]>([]);
   cards = signal<Account[]>([]);
+  defaultAccountId = signal<number | null>(null);
   /* The categories the user curates. A card's Payment Category is a system
      category: managed only through its card, it never appears in Settings. */
   categories = signal<Category[]>([]);
@@ -188,6 +191,7 @@ export class SettingsComponent implements OnInit {
   async refresh(): Promise<void> {
     this.accounts.set(await this.accountService.getCashAccounts());
     this.cards.set(await this.accountService.getCards());
+    this.defaultAccountId.set(await this.profileService.getDefaultAccountId());
     const allCategories = await this.categoryService.getAll();
     this.allCategories.set(allCategories);
     const owned = paymentCategoryIds([...this.accounts(), ...this.cards()]);
@@ -409,6 +413,15 @@ export class SettingsComponent implements OnInit {
         )
         .join(' '),
     );
+  }
+
+  /* Pressing the Default Account's own star clears the choice; any other
+     star moves it there. Shown before it is saved, so a quick second press
+     acts on the first. */
+  async toggleDefaultAccount(id: number): Promise<void> {
+    const chosen = this.defaultAccountId() === id ? null : id;
+    this.defaultAccountId.set(chosen);
+    await this.profileService.setDefaultAccountId(chosen);
   }
 
   async deactivateInstead(id: number): Promise<void> {

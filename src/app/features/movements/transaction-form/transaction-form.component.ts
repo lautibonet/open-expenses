@@ -113,6 +113,9 @@ export class TransactionFormComponent implements OnInit, AfterViewInit {
   accounts = input<Account[]>([]);
   categories = input<Category[]>([]);
   baseCurrency = input('EUR');
+  /* GLOSSARY.md, Default Account: a new Transaction starts on it whenever it
+     is among the accounts; otherwise on the last-used one. */
+  defaultAccountId = input<number | null>(null);
 
   /* GLOSSARY.md, Account and Category: the pickers' groups and order; a fresh
      form picks from that same order. */
@@ -339,6 +342,11 @@ export class TransactionFormComponent implements OnInit, AfterViewInit {
       if (categories.some((c) => c.id === stored.categoryId)) {
         categoryId = stored.categoryId;
       }
+    }
+
+    const defaultAccountId = this.defaultAccountId();
+    if (defaultAccountId !== null && accounts.some((a) => a.id === defaultAccountId)) {
+      accountId = defaultAccountId;
     }
 
     this.form.set(defaultFormState(accountId, categoryId));

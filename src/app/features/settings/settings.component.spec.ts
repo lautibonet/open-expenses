@@ -2181,3 +2181,89 @@ describe('SettingsComponent - alphabetical lists', () => {
     expect(names('.category-name')).toEqual(['Food', 'Transport', 'Bonus', 'Payroll']);
   });
 });
+
+describe('SettingsComponent - Default Account', () => {
+  let fixture: ComponentFixture<SettingsComponent>;
+  let accountService: AccountService;
+  let profileService: ProfileService;
+  let cashId: number;
+  let cardId: number;
+
+  beforeEach(async () => {
+    await db.delete();
+    await db.open();
+    await TestBed.configureTestingModule({ imports: [SettingsComponent] }).compileComponents();
+    accountService = TestBed.inject(AccountService);
+    profileService = TestBed.inject(ProfileService);
+    await profileService.completeOnboarding('EUR', 'en');
+    cashId = (await accountService.create('Cash', 'EUR', 0)).id!;
+    cardId = (await accountService.createCard({ name: 'Visa', currency: 'EUR' })).id!;
+    await accountService.create('Bank', 'EUR', 0);
+    fixture = TestBed.createComponent(SettingsComponent);
+    fixture.detectChanges();
+    await rendered(() => expect(star('Visa')).not.toBeNull());
+  });
+
+  afterEach(async () => {
+    await db.delete();
+  });
+
+  /* Polls rather than waiting a fixed time: a press saves before it shows. */
+  function rendered(assertion: () => void): Promise<void> {
+    return vi.waitFor(() => {
+      fixture.detectChanges();
+      assertion();
+    });
+  }
+
+  function star(name: string): HTMLButtonElement | null {
+    const rows = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('.account-row'),
+    );
+    const row = rows.find((r) => r.querySelector('.account-name')?.textContent === name);
+    return row?.querySelector<HTMLButtonElement>('button[aria-label="Default account"]') ?? null;
+  }
+
+  function pressed(): string[] {
+    return ['Cash', 'Bank', 'Visa'].filter((n) => star(n)?.getAttribute('aria-pressed') === 'true');
+  }
+
+  async function press(name: string, expected: string[]): Promise<void> {
+    star(name)!.click();
+    await rendered(() => expect(pressed()).toEqual(expected));
+  }
+
+  it('starts with no account chosen', () => {
+    expect(pressed()).toEqual([]);
+  });
+
+  it('chooses one account at a time across Cash Accounts and Credit Cards', async () => {
+    await press('Cash', ['Cash']);
+    expect(await profileService.getDefaultAccountId()).toBe(cashId);
+
+    await press('Visa', ['Visa']);
+    expect(await profileService.getDefaultAccountId()).toBe(cardId);
+  });
+
+  it('clears the choice when the chosen account is pressed again', async () => {
+    await press('Cash', ['Cash']);
+    await press('Cash', []);
+    expect(await profileService.getDefaultAccountId()).toBeNull();
+  });
+
+  it('clears the choice when a star is pressed twice in quick succession', async () => {
+    const component = fixture.componentInstance;
+    await Promise.all([component.toggleDefaultAccount(cashId), component.toggleDefaultAccount(cashId)]);
+    expect(await profileService.getDefaultAccountId()).toBeNull();
+    await rendered(() => expect(pressed()).toEqual([]));
+  });
+
+  it('offers no star on a deactivated account, and restores the choice on reactivation', async () => {
+    await press('Cash', ['Cash']);
+    await fixture.componentInstance.deactivateInstead(cashId);
+    await rendered(() => expect(star('Cash')).toBeNull());
+
+    await fixture.componentInstance.reactivateAccount(cashId);
+    await rendered(() => expect(pressed()).toEqual(['Cash']));
+  });
+});

@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { AccountService } from './account.service';
 import { LanguageService } from './language.service';
+import { ProfileService } from './profile.service';
 import { db } from '../db/database';
 import { TranslationError } from '../models/translation-error';
 
@@ -645,5 +646,43 @@ describe('AccountService - card deletion through the Payment Category module', (
     expect(await service.delete(card.id!)).toEqual({ kind: 'refused', reason: 'movements' });
     expect(await service.getById(card.id!)).toBeDefined();
     expect(await db.categories.get(card.paymentCategoryId!)).toBeDefined();
+  });
+
+  describe('Default Account', () => {
+    let profileService: ProfileService;
+
+    beforeEach(async () => {
+      profileService = TestBed.inject(ProfileService);
+      await profileService.completeOnboarding('EUR');
+    });
+
+    it('is cleared when its Cash Account is deleted', async () => {
+      const cash = await service.create('Cash', 'EUR', 0);
+      await profileService.setDefaultAccountId(cash.id!);
+      await service.delete(cash.id!);
+      expect(await profileService.getDefaultAccountId()).toBeNull();
+    });
+
+    it('is cleared when its Credit Card is deleted', async () => {
+      const card = await service.createCard({ name: 'Visa', currency: 'EUR' });
+      await profileService.setDefaultAccountId(card.id!);
+      await service.delete(card.id!);
+      expect(await profileService.getDefaultAccountId()).toBeNull();
+    });
+
+    it('survives deleting another Account', async () => {
+      const cash = await service.create('Cash', 'EUR', 0);
+      const bank = await service.create('Bank', 'EUR', 0);
+      await profileService.setDefaultAccountId(cash.id!);
+      await service.delete(bank.id!);
+      expect(await profileService.getDefaultAccountId()).toBe(cash.id);
+    });
+
+    it('survives deactivating its Account', async () => {
+      const cash = await service.create('Cash', 'EUR', 0);
+      await profileService.setDefaultAccountId(cash.id!);
+      await service.setActive(cash.id!, false);
+      expect(await profileService.getDefaultAccountId()).toBe(cash.id);
+    });
   });
 });

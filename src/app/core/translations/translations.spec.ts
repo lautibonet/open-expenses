@@ -80,6 +80,7 @@ describe('translations', () => {
       'settings.startingDebt',
       'settings.limit',
       'settings.editCardAria',
+      'settings.defaultAccountAria',
       'settings.deleteCardAria',
       'settings.cardDeletePrompt',
       'settings.cardDeletePairedWarning',

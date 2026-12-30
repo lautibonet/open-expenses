@@ -16,6 +16,10 @@ _Avoid_: Movement, internal transfer
 A named place where the user holds money — a Cash Account — or owes money — a Credit Card. Defined by a name, a currency, and an Opening Balance; a Credit Card additionally has an optional Limit, and its Opening Balance is its starting debt. Its name is unique among Accounts ignoring letter case — "Visa" and "visa" cannot both exist. Its currency is chosen at creation and can change only while it has no movements. Its balance is computed from the Opening Balance plus Transactions and Transfers up to a given point in time; on Stats it is reported as of the end of the Scope's To Period. Wherever Accounts are listed, Cash Accounts come first, then Credit Cards, each alphabetically in the active Language. Where one is picked from a dropdown and the active Accounts span more than one currency, they are grouped by currency — the Base Currency first, then the rest alphabetically by code — keeping that order within each currency.
 _Avoid_: Wallet, bank account, source
 
+**Default Account**:
+The one Account, Cash Account or Credit Card, that a new Transaction starts on. Optional: until the user chooses one in Settings, a new Transaction starts on the last-used Account. Choosing another replaces it, so there is never more than one. It never changes the order in which Accounts are listed, and never applies to a Transfer, whose Accounts are always chosen by hand. Deactivating the Account keeps the choice dormant until it is reactivated or another is chosen; deleting the Account clears it.
+_Avoid_: Favorite, featured account, primary account, main account
+
 **Opening Balance**:
 What an Account held — or, on a Credit Card, owed — before its earliest movement. It has no date and is not tied to when the Account was created: it always sits before the Account's earliest Period, whenever that is. Recording movements in Periods earlier than any existing one therefore means moving the Opening Balance back to what the Account held before them; otherwise the money is counted twice. Never negative on a Cash Account; on a Credit Card it is the starting debt.
 _Avoid_: initial balance, starting balance, balance at creation

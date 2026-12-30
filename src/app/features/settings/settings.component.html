@@ -301,6 +301,10 @@
                 {{ acc.active ? language.t('settings.active') : language.t('settings.inactive') }}
               </span>
               @if (acc.active) {
+                <ng-container
+                  [ngTemplateOutlet]="defaultAccountStar"
+                  [ngTemplateOutletContext]="{ $implicit: acc.id! }"
+                />
                 <button
                   type="button"
                   class="btn small icon-btn"
@@ -554,6 +558,10 @@
                 {{ card.active ? language.t('settings.active') : language.t('settings.inactive') }}
               </span>
               @if (card.active) {
+                <ng-container
+                  [ngTemplateOutlet]="defaultAccountStar"
+                  [ngTemplateOutletContext]="{ $implicit: card.id! }"
+                />
                 <button
                   type="button"
                   class="btn small icon-btn"
@@ -777,3 +785,26 @@
 
   <app-erase-card />
 </div>
+
+<!-- GLOSSARY.md, Default Account: one star per active Account, shared by the
+     Accounts and Credit Cards lists. -->
+<ng-template #defaultAccountStar let-id>
+  <button
+    type="button"
+    class="btn small icon-btn"
+    [attr.aria-pressed]="defaultAccountId() === id"
+    (click)="toggleDefaultAccount(id)"
+    [attr.aria-label]="language.t('settings.defaultAccountAria')"
+    [title]="language.t('settings.defaultAccountAria')"
+  >
+    <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false">
+      <path
+        d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"
+        [attr.fill]="defaultAccountId() === id ? 'currentColor' : 'none'"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linejoin="round"
+      />
+    </svg>
+  </button>
+</ng-template>

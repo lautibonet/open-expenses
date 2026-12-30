@@ -407,6 +407,51 @@ describe('TransactionFormComponent', () => {
     expect(component.form().categoryId).toBe(payroll.id);
   });
 
+  describe('Default Account', () => {
+    beforeEach(() => {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ accountId: eurAccount.id, categoryId: payroll.id }),
+      );
+    });
+
+    it('is preselected over the last-used account, keeping the last-used category', () => {
+      fixture.componentRef.setInput('defaultAccountId', usdAccount.id);
+      fixture.detectChanges();
+
+      expect(component.form().accountId).toBe(usdAccount.id);
+      expect(component.form().categoryId).toBe(payroll.id);
+    });
+
+    it('gives way to the last-used account when it cannot be picked', () => {
+      fixture.componentRef.setInput('accounts', [usdAccount, eurAccount]);
+      fixture.componentRef.setInput('defaultAccountId', 999);
+      fixture.detectChanges();
+
+      expect(component.form().accountId).toBe(eurAccount.id);
+    });
+
+    it('never replaces the account of a transaction being edited', () => {
+      fixture.componentRef.setInput('defaultAccountId', usdAccount.id);
+      fixture.componentRef.setInput('editTransaction', {
+        id: 7,
+        accountId: eurAccount.id!,
+        categoryId: food.id!,
+        amount: 120,
+        date: new Date('2026-03-10'),
+        period: 3,
+        year: 2026,
+        note: '',
+        exchangeRate: null,
+        baseCurrencyAmount: null,
+        createdAt: new Date(),
+      } satisfies Transaction);
+      fixture.detectChanges();
+
+      expect(component.form().accountId).toBe(eurAccount.id);
+    });
+  });
+
   it('opens prefilled when an existing transaction is set for edit', async () => {
     const txn: Transaction = {
       id: 7,
