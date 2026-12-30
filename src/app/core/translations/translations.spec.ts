@@ -250,6 +250,8 @@ describe('translations', () => {
       'movements.transferNeedsTwoAccounts',
       'movements.from',
       'movements.to',
+      'movements.chooseAccount',
+      'movements.amount',
       'movements.amountWithCurrency',
       'movements.date',
       'movements.period',

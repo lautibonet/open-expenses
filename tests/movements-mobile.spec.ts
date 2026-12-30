@@ -328,6 +328,7 @@ test.describe('movements transfer capture sheet on a phone (#104)', () => {
     await expect(sheet).toBeVisible();
     await awaitSheetSettled(page);
 
+    await chooseTransferAccounts(sheet);
     await sheet.locator('.form-card input[type="number"]').first().fill('40');
     await sheet.getByRole('button', { name: 'Save' }).click();
 
@@ -468,10 +469,17 @@ async function addTransaction(page: import('@playwright/test').Page, amount: str
   await expect(page.locator('.transaction-form-form')).toBeHidden();
 }
 
+/* A new Transfer starts with no accounts chosen; option 0 is the placeholder. */
+async function chooseTransferAccounts(form: import('@playwright/test').Locator) {
+  await form.locator('select[name="sourceAccount"]').selectOption({ index: 1 });
+  await form.locator('select[name="destAccount"]').selectOption({ index: 1 });
+}
+
 async function addTransfer(page: import('@playwright/test').Page, amount: string) {
   await page.getByRole('button', { name: '+ Transfer' }).click();
   const form = page.locator('.form-card');
   await expect(form).toBeVisible();
+  await chooseTransferAccounts(form);
   await form.locator('input[type="number"]').first().fill(amount);
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(page.locator('app-bottom-sheet')).toHaveCount(0);

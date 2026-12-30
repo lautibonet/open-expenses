@@ -15,9 +15,8 @@ import { FormsModule } from '@angular/forms';
 import { Account, isBaseCurrencyAccount, isCreditCard } from '../../../core/models/account.model';
 import { Category } from '../../../core/models/category.model';
 import {
-  accountGroups,
+  accountPickerGroups,
   categoryGroups,
-  sortAccounts,
   sortCategories,
 } from '../../../core/models/display-order';
 import { Transaction } from '../../../core/models/transaction.model';
@@ -115,10 +114,16 @@ export class TransactionFormComponent implements OnInit, AfterViewInit {
   categories = input<Category[]>([]);
   baseCurrency = input('EUR');
 
-  /* GLOSSARY.md, Account and Category: the pickers list Cash Accounts, then
-     Credit Cards, and Expense, then Income, each alphabetically; a fresh
+  /* GLOSSARY.md, Account and Category: the pickers' groups and order; a fresh
      form picks from that same order. */
-  accountPickerGroups = computed(() => accountGroups(this.accounts(), this.language.activeLanguage()));
+  accountPickerGroups = computed(() =>
+    accountPickerGroups(this.accounts(), {
+      allAccounts: this.accounts(),
+      baseCurrency: this.baseCurrency(),
+      language: this.language.activeLanguage(),
+      translate: this.language.translateFn,
+    }),
+  );
   categoryPickerGroups = computed(() => categoryGroups(this.categories(), this.language.activeLanguage()));
 
   editTransaction = input<Transaction | null>(null);
@@ -320,7 +325,7 @@ export class TransactionFormComponent implements OnInit, AfterViewInit {
     if (this.selectionInitialized) return;
     this.selectionInitialized = true;
 
-    const accounts = sortAccounts(this.accounts(), this.language.activeLanguage());
+    const accounts = this.accountPickerGroups().flatMap((g) => g.items);
     const categories = sortCategories(this.categories(), this.language.activeLanguage());
 
     let accountId = accounts[0]?.id ?? 0;

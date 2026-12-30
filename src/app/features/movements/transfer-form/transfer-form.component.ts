@@ -20,7 +20,7 @@ import { Transfer, needsBaseExchangeRate, transferBaseAmount } from '../../../co
 import { Transaction } from '../../../core/models/transaction.model';
 import { Account, isCreditCard } from '../../../core/models/account.model';
 import { Category, isIncomeCategory } from '../../../core/models/category.model';
-import { accountGroups, sortAccounts } from '../../../core/models/display-order';
+import { accountPickerGroups, PickerGroup } from '../../../core/models/display-order';
 import { storedPaymentCategory } from '../../../core/payment-category/payment-category-rules';
 import { periodEndBalance } from '../../../core/balances/period-end-balances';
 import {
@@ -90,13 +90,13 @@ const EMPTY_RATE_STATE: RateState = { loading: false, error: '', rate: null, dat
 
 const today = todayLocalISO;
 
-function defaultFormState(accounts: Account[]): TransferFormState {
-  const sourceAccountId = accounts[0]?.id ?? 0;
-  const destAccountId = accounts[1]?.id ?? accounts[0]?.id ?? 0;
+/* A new Transfer never guesses its route: 0 is the "Choose an account"
+   placeholder, and Save waits for both sides. */
+function defaultFormState(): TransferFormState {
   const date = today();
   return {
-    sourceAccountId,
-    destAccountId,
+    sourceAccountId: 0,
+    destAccountId: 0,
     sourceAmount: null,
     destinationAmount: null,
     exchangeRate: 1,
@@ -140,7 +140,7 @@ export class TransferFormComponent implements AfterViewInit {
   years = computed(() => periodYearChoices(this.form().year));
 
   editingId = signal<number | null>(null);
-  form = signal<TransferFormState>(defaultFormState([]));
+  form = signal<TransferFormState>(defaultFormState());
   /* The selected card's outstanding debt, shown as a Card Payment hint. */
   cardBalance = signal<number | null>(null);
 
@@ -237,12 +237,18 @@ export class TransferFormComponent implements AfterViewInit {
     return this.accounts().filter((a) => a.id !== sourceId);
   });
 
-  /* GLOSSARY.md, Account: the pickers list Cash Accounts, then Credit Cards,
-     each alphabetically; a fresh form picks from that same order. */
-  sourceAccountGroups = computed(() => accountGroups(this.accounts(), this.language.activeLanguage()));
-  destinationAccountGroups = computed(() =>
-    accountGroups(this.filteredDestinationAccounts(), this.language.activeLanguage()),
-  );
+  /* GLOSSARY.md, Account: the pickers' groups and order. Both sides group by
+     every account, so choosing a source never changes the destination's kind
+     of headings. */
+  sourceAccountGroups = computed(() => this.pickerGroups(this.accounts()));
+  destinationAccountGroups = computed(() => this.pickerGroups(this.filteredDestinationAccounts()));
+
+  amountLabel = computed(() => {
+    const currency = this.sourceCurrency();
+    return currency
+      ? this.language.t('movements.amountWithCurrency', { currency })
+      : this.language.t('movements.amount');
+  });
 
   canSubmit = computed(() => {
     const f = this.form();
@@ -295,8 +301,7 @@ export class TransferFormComponent implements AfterViewInit {
       void this.refreshCardBalance();
       return;
     }
-    this.form.set(defaultFormState(sortAccounts(this.accounts(), this.language.activeLanguage())));
-    void this.refreshCardBalance();
+    this.form.set(defaultFormState());
   }
 
   ngAfterViewInit(): void {
@@ -334,6 +339,15 @@ export class TransferFormComponent implements AfterViewInit {
   onDestChange(destId: number): void {
     this.form.update((f) => ({ ...f, destAccountId: destId }));
     void this.refreshCardBalance();
+  }
+
+  private pickerGroups(accounts: Account[]): PickerGroup<Account>[] {
+    return accountPickerGroups(accounts, {
+      allAccounts: this.accounts(),
+      baseCurrency: this.baseCurrency(),
+      language: this.language.activeLanguage(),
+      translate: this.language.translateFn,
+    });
   }
 
   formatMoney(amount: number, currency: string): string {

@@ -302,6 +302,22 @@ describe('MovementsComponent - payment categories vanish from ordinary pickers (
     expect(labels(accountSelect)).toEqual(['Accounts', 'Credit Cards']);
   });
 
+  it('groups the account pickers by currency once the accounts span several', async () => {
+    await accountService.create('Bank', 'USD', 0);
+    await component.ngOnInit();
+    component.toggleTransactionForm();
+    component.toggleFilters();
+    fixture.detectChanges();
+
+    const labels = (selector: string) =>
+      Array.from(
+        fixture.nativeElement.querySelectorAll(`${selector} optgroup`) as NodeListOf<HTMLOptGroupElement>,
+      ).map((g) => g.label);
+
+    expect(labels('select[name="account"]')).toEqual(['EUR', 'USD']);
+    expect(labels('.filter-panel label:nth-of-type(2) select')).toEqual(['EUR', 'USD']);
+  });
+
   it('keeps the Payment Category available to the transfer form and the Movement list', async () => {
     await component.ngOnInit();
     expect(component.allCategories().some((c) => c.id === paymentCategoryId)).toBe(
@@ -3385,6 +3401,14 @@ describe('MovementsComponent - capture-form consistency', () => {
     component.openTransferForm();
     fixture.detectChanges();
     const form = component.transferFormCard()!;
+
+    expect(form.canSubmit()).toBe(false);
+    expect(saveHint()?.textContent).toContain('Choose two accounts.');
+
+    const [source, destination] = component.accounts();
+    form.onSourceChange(source.id!);
+    form.onDestChange(destination.id!);
+    fixture.detectChanges();
 
     expect(form.canSubmit()).toBe(false);
     expect(saveHint()?.textContent).toContain('Enter an amount greater than zero.');

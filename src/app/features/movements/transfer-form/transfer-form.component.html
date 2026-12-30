@@ -19,10 +19,12 @@
         (ngModelChange)="onSourceChange(+$event)"
         name="sourceAccount"
         [attr.aria-label]="language.t('movements.from')"
+        aria-required="true"
       >
-        @for (group of sourceAccountGroups(); track group.labelKey) {
-          @if (sourceAccountGroups().length > 1) {
-            <optgroup [label]="language.t(group.labelKey)">
+        <option [value]="0" disabled hidden>{{ language.t('movements.chooseAccount') }}</option>
+        @for (group of sourceAccountGroups(); track group.label) {
+          @if (group.label) {
+            <optgroup [label]="group.label">
               @for (acc of group.items; track acc.id) {
                 <option [value]="acc.id">{{ acc.name }}</option>
               }
@@ -42,10 +44,12 @@
         (ngModelChange)="onDestChange(+$event)"
         name="destAccount"
         [attr.aria-label]="language.t('movements.to')"
+        aria-required="true"
       >
-        @for (group of destinationAccountGroups(); track group.labelKey) {
-          @if (destinationAccountGroups().length > 1) {
-            <optgroup [label]="language.t(group.labelKey)">
+        <option [value]="0" disabled hidden>{{ language.t('movements.chooseAccount') }}</option>
+        @for (group of destinationAccountGroups(); track group.label) {
+          @if (group.label) {
+            <optgroup [label]="group.label">
               @for (acc of group.items; track acc.id) {
                 <option [value]="acc.id">{{ acc.name }}</option>
               }
@@ -59,14 +63,14 @@
       </select>
     </label>
     <label>
-      {{ language.t('movements.amountWithCurrency', { currency: sourceCurrency() }) }}
+      {{ amountLabel() }}
       <input
         type="number"
         min="0.01"
         [ngModel]="form().sourceAmount"
         (ngModelChange)="onSourceAmountChange($event)"
         name="sourceAmount"
-        [attr.aria-label]="language.t('movements.amountWithCurrency', { currency: sourceCurrency() })"
+        [attr.aria-label]="amountLabel()"
       />
     </label>
     <label>
