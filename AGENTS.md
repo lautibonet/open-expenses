@@ -4,7 +4,7 @@
 
 ### Issue tracker
 
-GitHub Issues via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+GitHub Issues via the `gh` CLI. Before reading an issue, take the command from `docs/agents/issue-tracker.md`; plain `gh issue view` can print nothing.
 
 ### Triage labels
 
@@ -24,7 +24,9 @@ Version bumps and GitHub Releases tied to `v*` tags, published automatically by 
 
 Components render as soon as `createComponent` runs: seed the database first, then wait with `vi.waitFor`.
 
-`npm run check:waits` fails when a unit spec gains a fixed wait (a sleep).
+## Before committing
+
+`npm run check` runs every CI check except e2e, one after another. Let it finish before starting e2e: some specs fail on a busy machine.
 
 ## End-to-end tests
 
