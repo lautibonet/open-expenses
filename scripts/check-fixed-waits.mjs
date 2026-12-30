@@ -18,13 +18,6 @@ function visit(node, callback) {
   ts.forEachChild(node, (child) => visit(child, callback));
 }
 
-function unwrap(node) {
-  while (node && (ts.isAwaitExpression(node) || ts.isParenthesizedExpression(node))) {
-    node = node.expression;
-  }
-  return node;
-}
-
 function isTimerCall(node) {
   if (!ts.isCallExpression(node)) return false;
   const callee = node.expression;
@@ -41,48 +34,43 @@ function isSleep(node) {
   return hasTimer;
 }
 
-// The sleep that is a function's whole body, if that is all it does.
-function onlySleep(fn) {
-  if (!fn?.body) return null;
-  let result = fn.body;
-  if (ts.isBlock(result)) {
-    if (result.statements.length !== 1) return null;
-    result = result.statements[0].expression;
+// The name of the closest named function around a node, if any. A callback
+// (a test body, a mock) has no name, so what it waits for counts in place.
+function enclosingFunctionName(node) {
+  for (let parent = node.parent; parent; parent = parent.parent) {
+    if (ts.isFunctionDeclaration(parent)) return parent.name?.text;
+    const isFunctionValue = ts.isArrowFunction(parent) || ts.isFunctionExpression(parent);
+    if (isFunctionValue && ts.isVariableDeclaration(parent.parent)) return parent.parent.name.text;
   }
-  result = unwrap(result);
-  return result && isSleep(result) ? result : null;
+  return undefined;
 }
 
-// The sleep helpers a file defines: name -> the sleep inside each definition.
-function sleepHelpers(source) {
-  const helpers = new Map();
+// A sleep helper is a named function that sleeps, directly or through another
+// helper. Its calls count as waits; the sleep inside it does not.
+function findWaits(source, sharedHelpers = new Set()) {
+  const sleeps = [];
+  const calls = [];
+  const helpers = new Set();
   visit(source, (node) => {
-    const fn = ts.isFunctionDeclaration(node)
-      ? node
-      : ts.isVariableDeclaration(node) &&
-          node.initializer &&
-          (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))
-        ? node.initializer
-        : null;
-    const sleep = onlySleep(fn);
-    if (sleep && node.name) helpers.set(node.name.text, [...(helpers.get(node.name.text) ?? []), sleep]);
-  });
-  return helpers;
-}
-
-function countFixedWaits(source, sharedHelpers) {
-  const helpers = sleepHelpers(source);
-  const names = new Set(helpers.keys());
-  const definitions = new Set([...helpers.values()].flat());
-  let count = 0;
-  visit(source, (node) => {
-    if (ts.isImportSpecifier(node) && sharedHelpers.has((node.propertyName ?? node.name).text)) {
-      names.add(node.name.text);
+    if (isSleep(node)) sleeps.push(node);
+    else if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) calls.push(node);
+    else if (ts.isImportSpecifier(node)) {
+      const imported = (node.propertyName ?? node.name).text;
+      const isRenamedTimer = imported === 'setTimeout' && node.propertyName;
+      if (sharedHelpers.has(imported) || isRenamedTimer) helpers.add(node.name.text);
     }
-    if (isSleep(node) && !definitions.has(node)) count++;
-    if (ts.isCallExpression(node) && names.has(node.expression.text)) count++;
   });
-  return count;
+  let waits;
+  let known;
+  do {
+    known = helpers.size;
+    waits = [...sleeps, ...calls.filter((call) => helpers.has(call.expression.text))];
+    for (const wait of waits) {
+      const name = enclosingFunctionName(wait);
+      if (name) helpers.add(name);
+    }
+  } while (helpers.size > known);
+  return { helpers, count: waits.filter((wait) => !enclosingFunctionName(wait)).length };
 }
 
 const files = globSync('src/**/*.ts').map((file) => file.replaceAll('\\', '/')).sort();
@@ -90,12 +78,12 @@ const sources = new Map(files.map((file) => [file, parse(file)]));
 const sharedHelpers = new Set(
   files
     .filter((file) => !file.endsWith('.spec.ts'))
-    .flatMap((file) => [...sleepHelpers(sources.get(file)).keys()]),
+    .flatMap((file) => [...findWaits(sources.get(file)).helpers]),
 );
 const counts = new Map(
   files
     .filter((file) => file.endsWith('.spec.ts'))
-    .map((file) => [file, countFixedWaits(sources.get(file), sharedHelpers)]),
+    .map((file) => [file, findWaits(sources.get(file), sharedHelpers).count]),
 );
 
 const baseline = existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, 'utf-8')) : {};

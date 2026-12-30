@@ -60,12 +60,25 @@ describe('fixed-wait check', () => {
     ['an async function', 'async function nap() { await new Promise((r) => setTimeout(r, 5)); }\nawait nap();'],
     ['a block-bodied executor', 'await new Promise<void>((r) => { setTimeout(() => r(), 5); });'],
     ['window.setTimeout', 'await new Promise((r) => window.setTimeout(r, 5));'],
+    [
+      'a renamed promise timer',
+      "import { setTimeout as nap } from 'node:timers/promises';\nawait nap(5);",
+    ],
     ['the promise timer', "import { setTimeout } from 'node:timers/promises';\nawait setTimeout(5);"],
   ])('counts a wait written with %s', (_name, source) => {
     write('src/a.spec.ts', source);
     setBaseline({});
     expect(check().status).toBe(1);
     setBaseline({ 'src/a.spec.ts': 1 });
+    expect(check().status).toBe(0);
+  });
+
+  it('counts each call to a helper that sleeps among other steps, also through another helper', () => {
+    const settle = 'async function settle() { await flush(); render(); }\n';
+    write('src/a.spec.ts', `${helper}${settle}await settle();\nawait settle();\n`);
+    setBaseline({ 'src/a.spec.ts': 1 });
+    expect(check().status).toBe(1);
+    setBaseline({ 'src/a.spec.ts': 2 });
     expect(check().status).toBe(0);
   });
 

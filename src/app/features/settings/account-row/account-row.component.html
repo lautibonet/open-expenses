@@ -1,4 +1,4 @@
-@if (editing(); as draft) {
+@if (draft(); as draft) {
   <div class="edit-state">
     <div class="edit-grid">
       <label class="field">
@@ -55,15 +55,15 @@
       }
       <ng-template #balanceField>
         <label class="field">
-          <span class="field-label">{{ language.t(copy().balance) }}</span>
+          <span class="field-label">{{ language.t(copy().openingBalance) }}</span>
           <input
             type="number"
             [ngModel]="draft.initialBalance"
-            (ngModelChange)="balanceChanged.emit($event)"
+            (ngModelChange)="openingBalanceChanged.emit($event)"
             (keydown.enter)="editSaved.emit()"
             (keydown.escape)="editCancelled.emit()"
             class="input"
-            [attr.aria-label]="language.t(copy().balance)"
+            [attr.aria-label]="language.t(copy().openingBalance)"
           />
         </label>
       </ng-template>
@@ -130,7 +130,7 @@
         </span>
       }
       <span class="card-meta-field">
-        <span class="card-meta-label">{{ language.t(copy().balance) }}</span>
+        <span class="card-meta-label">{{ language.t(copy().openingBalance) }}</span>
         <span class="card-meta-value">{{ account().initialBalance }}</span>
       </span>
     </span>
@@ -162,7 +162,7 @@
       <button
         type="button"
         class="btn small icon-btn"
-        [attr.data-edit-pencil]="target().kind + '-' + target().id"
+        [attr.data-edit-pencil]="kind() + '-' + target().id"
         (click)="editRequested.emit()"
         [attr.aria-label]="language.t(copy().editAria)"
         [title]="language.t(copy().editAria)"

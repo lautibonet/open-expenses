@@ -1,11 +1,11 @@
 /* The translation keys that differ between the Cash Account and Credit Card
-   rows: a card's initial balance is its opening debt (ADR 0022). */
+   rows: a card's Opening Balance is its starting debt (ADR 0022). */
 interface AccountRowCopy {
   editAria: string;
-  balance: string;
+  openingBalance: string;
 }
 
 export const ACCOUNT_ROW_COPY: Record<'account' | 'card', AccountRowCopy> = {
-  account: { editAria: 'settings.editAccountAria', balance: 'settings.initialBalance' },
-  card: { editAria: 'settings.editCardAria', balance: 'settings.startingDebt' },
+  account: { editAria: 'settings.editAccountAria', openingBalance: 'settings.initialBalance' },
+  card: { editAria: 'settings.editCardAria', openingBalance: 'settings.startingDebt' },
 };

@@ -135,8 +135,9 @@ export class SettingsComponent implements OnInit {
   /* On open, focus the first input of the expanded edit state or of the
      New-button-revealed add form; an account row focuses its own. One effect
      per surface, each tracking only whether it is open, so editing one
-     surface never steals focus for another. The view query is tracked too: the input exists only once the
-     opened state has rendered, and the query changes only when it appears. */
+     surface never steals focus for another. The view query is tracked too:
+     the input exists only once the opened state has rendered, and the query
+     changes only when it appears. */
   private focusOnOpen(isOpen: () => unknown, target: () => ElementRef<HTMLElement> | undefined) {
     return effect(() => {
       if (isOpen() != null && isOpen() !== false) {

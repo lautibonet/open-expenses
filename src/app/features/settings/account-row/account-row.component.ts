@@ -52,7 +52,7 @@ export class AccountRowComponent {
   flow = input.required<DeleteFlow>();
   isDefault = input.required<boolean>();
   /* The open edit, when it is this row's; null shows the display state. */
-  editing = input.required<AccountEditState | null>();
+  draft = input.required<AccountEditState | null>();
   editError = input.required<string>();
   /* Issue #175: the Payment Category that goes with the card under confirm;
      empty when none does. */
@@ -62,7 +62,7 @@ export class AccountRowComponent {
   editRequested = output<void>();
   nameChanged = output<string>();
   currencyChanged = output<string>();
-  balanceChanged = output<number>();
+  openingBalanceChanged = output<number>();
   limitChanged = output<number | null>();
   editSaved = output<void>();
   editCancelled = output<void>();
@@ -72,11 +72,9 @@ export class AccountRowComponent {
   deactivated = output<void>();
 
   isCard = computed(() => isCreditCard(this.account()));
-  target = computed<DeleteTarget>(() => ({
-    kind: this.isCard() ? 'card' : 'account',
-    id: this.account().id!,
-  }));
-  copy = computed(() => ACCOUNT_ROW_COPY[this.isCard() ? 'card' : 'account']);
+  kind = computed(() => (this.isCard() ? 'card' : 'account'));
+  target = computed<DeleteTarget>(() => ({ kind: this.kind(), id: this.account().id! }));
+  copy = computed(() => ACCOUNT_ROW_COPY[this.kind()]);
 
   nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
 
