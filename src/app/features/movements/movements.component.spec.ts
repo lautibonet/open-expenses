@@ -45,6 +45,14 @@ function flush(ms = 10): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/* Clears the tables and keeps the connection open. Angular runs ngOnInit on its
+   own besides the call a test awaits; deleting the database while that second
+   load is still reading rejects it with an unhandled DatabaseClosedError. */
+async function resetDb(): Promise<void> {
+  await db.open();
+  await Promise.all(db.tables.map((table) => table.clear()));
+}
+
 /* A complete row for tests that set the undo toast directly: the toast
    renders its amount, so a partial stub throws during change detection. */
 function undoneTransactionRow(): TransactionRow {
@@ -72,8 +80,7 @@ describe('MovementsComponent - filtering', () => {
   let categoryId2: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -96,7 +103,7 @@ describe('MovementsComponent - filtering', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   async function seedMovements(): Promise<void> {
@@ -206,8 +213,7 @@ describe('MovementsComponent - payment categories vanish from ordinary pickers (
   let paymentCategoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -226,7 +232,7 @@ describe('MovementsComponent - payment categories vanish from ordinary pickers (
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   async function categoryOptionNames(): Promise<string[]> {
@@ -344,8 +350,7 @@ describe('MovementsComponent - no tag affordances', () => {
   let categoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -363,7 +368,7 @@ describe('MovementsComponent - no tag affordances', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   it('renders no tag chips on transaction rows', async () => {
@@ -438,8 +443,7 @@ describe('MovementsComponent - category deactivation and income sign', () => {
   let incomeCategoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -460,7 +464,7 @@ describe('MovementsComponent - category deactivation and income sign', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   it('should resolve name of deactivated category on existing transactions', async () => {
@@ -530,8 +534,7 @@ describe('MovementsComponent - direction arrows and display amounts', () => {
   let incomeCategoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
 
     const mockExchangeRateService = {
       getRate: vi
@@ -563,7 +566,7 @@ describe('MovementsComponent - direction arrows and display amounts', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
     vi.restoreAllMocks();
   });
 
@@ -760,8 +763,7 @@ describe('MovementsComponent - period year', () => {
   let categoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -780,7 +782,7 @@ describe('MovementsComponent - period year', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   function transferForm() {
@@ -913,8 +915,7 @@ describe('MovementsComponent - page header and scope control', () => {
   let categoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -929,7 +930,7 @@ describe('MovementsComponent - page header and scope control', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   it('renders the display headline with its subtitle', async () => {
@@ -999,8 +1000,7 @@ describe('MovementsComponent - transaction note', () => {
   let categoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -1018,7 +1018,7 @@ describe('MovementsComponent - transaction note', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   it('should save transaction with note from the card', async () => {
@@ -1098,8 +1098,7 @@ describe('MovementsComponent - shared scope', () => {
   let categoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -1118,7 +1117,7 @@ describe('MovementsComponent - shared scope', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   it('should default to the current Period when nothing is recorded', async () => {
@@ -1389,8 +1388,7 @@ describe('MovementsComponent - contextual delete confirmation and undo', () => {
   let categoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -1411,7 +1409,7 @@ describe('MovementsComponent - contextual delete confirmation and undo', () => {
   afterEach(async () => {
     vi.useRealTimers();
     fixture.destroy();
-    await db.delete();
+    await resetDb();
   });
 
   it('should set and clear the inline confirmation target', async () => {
@@ -1650,8 +1648,7 @@ describe('MovementsComponent - icon row actions', () => {
   let categoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -1671,7 +1668,7 @@ describe('MovementsComponent - icon row actions', () => {
 
   afterEach(async () => {
     fixture.destroy();
-    await db.delete();
+    await resetDb();
   });
 
   async function seedTransaction(): Promise<Transaction> {
@@ -1840,8 +1837,7 @@ describe('MovementsComponent - assistive tech', () => {
   let categoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -1862,7 +1858,7 @@ describe('MovementsComponent - assistive tech', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   function accessibleName(select: HTMLSelectElement): string {
@@ -1952,8 +1948,7 @@ describe('MovementsComponent - transaction-form integration', () => {
   let categoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -1971,7 +1966,7 @@ describe('MovementsComponent - transaction-form integration', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   it('saves a new transaction from the card and refreshes the list', async () => {
@@ -2043,8 +2038,7 @@ describe('MovementsComponent - translations', () => {
   let component: MovementsComponent;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -2055,7 +2049,7 @@ describe('MovementsComponent - translations', () => {
 
   afterEach(async () => {
     await new Promise<void>(resolve => setTimeout(resolve, 10));
-    await db.delete();
+    await resetDb();
   });
 
   it('renders in Spanish when the active Language is Spanish', async () => {
@@ -2093,8 +2087,7 @@ describe('MovementsComponent - ledger table styling', () => {
   let expenseCategoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -2115,7 +2108,7 @@ describe('MovementsComponent - ledger table styling', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   it('stripes transaction rows by direction with income and expense row classes', async () => {
@@ -2175,8 +2168,7 @@ describe('MovementsComponent - row kind announcements', () => {
   let expenseCategoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -2197,7 +2189,7 @@ describe('MovementsComponent - row kind announcements', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   async function seedOneOfEachKind(): Promise<void> {
@@ -2247,8 +2239,7 @@ describe('MovementsComponent - date header sorting', () => {
   let categoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -2264,7 +2255,7 @@ describe('MovementsComponent - date header sorting', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   async function seedDatedTransactions(): Promise<void> {
@@ -2347,8 +2338,7 @@ describe('MovementsComponent - Transaction Form capture form', () => {
   let categoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -2367,7 +2357,7 @@ describe('MovementsComponent - Transaction Form capture form', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   it('hides the Transaction Form on page load', async () => {
@@ -2542,8 +2532,7 @@ describe('MovementsComponent - data version refresh', () => {
   let dataVersion: DataVersionService;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -2561,7 +2550,7 @@ describe('MovementsComponent - data version refresh', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   it('reloads accounts and categories when the data version changes while mounted', async () => {
@@ -2599,8 +2588,7 @@ describe('MovementsComponent - async load gate', () => {
   let categoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -2621,7 +2609,7 @@ describe('MovementsComponent - async load gate', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   it('first paint shows a busy loading region, never the empty state or net flow card', async () => {
@@ -2714,8 +2702,7 @@ describe('MovementsComponent - capture form draft protection', () => {
   let categoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -2735,7 +2722,7 @@ describe('MovementsComponent - capture form draft protection', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   function transferButton(): HTMLButtonElement {
@@ -3001,8 +2988,7 @@ describe('MovementsComponent - mobile ledger layout', () => {
   let incomeCategoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -3021,7 +3007,7 @@ describe('MovementsComponent - mobile ledger layout', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   function compiledComponentCss(): string {
@@ -3159,8 +3145,7 @@ describe('MovementsComponent - day sections', () => {
   let categoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -3179,7 +3164,7 @@ describe('MovementsComponent - day sections', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   function localDayKey(date: Date): string {
@@ -3281,8 +3266,7 @@ describe('MovementsComponent - capture-form consistency', () => {
   let categoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
 
     const mockExchangeRateService = {
       getRate: vi
@@ -3313,7 +3297,7 @@ describe('MovementsComponent - capture-form consistency', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   function controlsButton(label: string): HTMLButtonElement {
@@ -3596,8 +3580,7 @@ describe('MovementsComponent - scope URL state', () => {
   let component: MovementsComponent;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
       providers: [provideRouter([])],
@@ -3608,7 +3591,7 @@ describe('MovementsComponent - scope URL state', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   it('restores the Scope from from and to query params', async () => {
@@ -3702,8 +3685,7 @@ describe('MovementsComponent - filter card disclosure (#102)', () => {
   let categoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -3717,7 +3699,7 @@ describe('MovementsComponent - filter card disclosure (#102)', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   it('starts collapsed and reveals the selects only on demand', async () => {
@@ -3834,8 +3816,7 @@ describe('MovementsComponent - mobile capture sheet (#103)', () => {
   let categoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     stubMatchMedia(true);
 
     await TestBed.configureTestingModule({
@@ -3855,7 +3836,7 @@ describe('MovementsComponent - mobile capture sheet (#103)', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   function sheetEl(): HTMLElement {
@@ -3952,8 +3933,7 @@ describe('MovementsComponent - mobile transfer sheet (#104)', () => {
   let usdAccountId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     stubMatchMedia(true);
 
     const mockExchangeRateService = {
@@ -3982,7 +3962,7 @@ describe('MovementsComponent - mobile transfer sheet (#104)', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
     vi.restoreAllMocks();
   });
 
@@ -4258,8 +4238,7 @@ describe('MovementsComponent - cash-basis KPIs (ADR 0022)', () => {
   let transactionService: TransactionService;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -4272,7 +4251,7 @@ describe('MovementsComponent - cash-basis KPIs (ADR 0022)', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   it("keeps a deactivated card's purchases out of the Net Flow figures", async () => {
@@ -4306,8 +4285,7 @@ describe('MovementsComponent - card movement display treatment (#168)', () => {
   let foodCategoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [MovementsComponent],
     }).compileComponents();
@@ -4329,7 +4307,7 @@ describe('MovementsComponent - card movement display treatment (#168)', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   it('marks a card purchase with a Card badge beside its category', async () => {
