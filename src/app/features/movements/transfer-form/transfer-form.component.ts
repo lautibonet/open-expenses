@@ -191,6 +191,14 @@ export class TransferFormComponent implements AfterViewInit {
     return !!src && !!dst && src.currency !== dst.currency;
   });
 
+  /* Both accounts are known and need no conversion between them. An account
+     missing from the list (deactivated) leaves this false, so editing such a
+     Transfer keeps its stored rate. */
+  private sharesCurrency = computed(() => {
+    const { src, dst } = this.selectedAccounts();
+    return !!src && !!dst && src.currency === dst.currency;
+  });
+
   /* ADR 0028: neither account is in the Base Currency, so the Transfer needs
      its own rate to express the source side in it. */
   needsBaseRate = computed(() => {
@@ -388,7 +396,11 @@ export class TransferFormComponent implements AfterViewInit {
 
   onWellStateChange(state: RateState): void {
     this.rateState.set(state);
-    if (state.rate !== null) {
+    if (this.sharesCurrency()) {
+      /* The well is hidden: a rate left from an earlier pair, or arriving
+         late for it, must not convert a same-currency Transfer. */
+      this.form.update((f) => ({ ...f, exchangeRate: 1 }));
+    } else if (state.rate !== null) {
       this.form.update((f) => ({ ...f, exchangeRate: state.rate! }));
     }
     this.computeDestinationAmount();

@@ -352,6 +352,57 @@ describe('TransferFormComponent', () => {
       expect(rateSection()).toBeNull();
     });
 
+    it('drops the rate when the pair changes to a shared currency', async () => {
+      fixture.detectChanges();
+      component.onSourceChange(usdAccountId);
+      component.onDestChange(eurAccountId);
+      component.onSourceAmountChange(100);
+      fixture.detectChanges();
+      await flush();
+      expect(component.form().destinationAmount).toBe(108);
+
+      component.onSourceChange(eur2AccountId);
+      fixture.detectChanges();
+      await flush();
+
+      expect(component.form().exchangeRate).toBe(1);
+      expect(component.form().destinationAmount).toBe(100);
+    });
+
+    it('ignores a rate that arrives after the pair changed to a shared currency', async () => {
+      let resolveRate!: (value: unknown) => void;
+      exchangeRateService.getRate.mockReturnValueOnce(new Promise((resolve) => (resolveRate = resolve)));
+      fixture.detectChanges();
+      component.onSourceChange(usdAccountId);
+      component.onDestChange(eurAccountId);
+      component.onSourceAmountChange(100);
+      fixture.detectChanges();
+
+      component.onSourceChange(eur2AccountId);
+      fixture.detectChanges();
+      resolveRate({ rate: 1.08, from: 'USD', to: 'EUR', date: '2026-08-26' });
+      await flush();
+
+      expect(component.form().exchangeRate).toBe(1);
+      expect(component.form().destinationAmount).toBe(100);
+    });
+
+    it('keeps the stored rate when editing a transfer whose account is deactivated', async () => {
+      const transfer = await transferService.create(
+        usdAccountId, eurAccountId, 100, new Date(2026, 7, 20), 8, '', 1.2, 2026,
+      );
+      fixture.componentRef.setInput(
+        'accounts',
+        (await db.accounts.toArray()).filter((a) => a.id !== usdAccountId),
+      );
+      fixture.detectChanges();
+      fixture.componentRef.setInput('editTransfer', transfer);
+      fixture.detectChanges();
+      await flush();
+
+      expect(component.form().exchangeRate).toBe(1.2);
+    });
+
     it('recomputes the destination amount from a manually overridden rate', async () => {
       await component.ngOnInit();
       fixture.detectChanges();
