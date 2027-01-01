@@ -1076,6 +1076,9 @@ describe('DashboardComponent - KPI row layout and mono weights', () => {
 
   it('renders every mono figure on Stats at the data spec weight (500, no faux bold)', async () => {
     await renderWithData();
+    /* Year to date is one Period in January, which leaves the charts out (ADR 0030). */
+    component.onScopeChange(scopeOf(1, getCurrentYear(), 12, getCurrentYear()));
+    fixture.detectChanges();
 
     const figures = [
       '.kpi-line.kpi-income .value',
@@ -1160,7 +1163,7 @@ describe('DashboardComponent - Net chart and balance strip (ADR 0030)', () => {
   }
 
   it('renders one track for each Period of the Scope', async () => {
-    await seedMovement(getCurrentPeriod());
+    await seedMovement(10);
     await openOn();
     fixture.detectChanges();
     expect(tracks().length).toBe(12);
@@ -1675,8 +1678,9 @@ describe('DashboardComponent - Net chart and balance strip (ADR 0030)', () => {
   });
 
   it('shows the To Period\'s Net figure as a visible mono caption on the card', async () => {
-    await seedMovement(getCurrentPeriod());
-    await openOn(getCurrentPeriod());
+    const toPeriod = 3;
+    await seedMovement(toPeriod);
+    await openOn(toPeriod);
     fixture.detectChanges();
 
     const caption = fixture.nativeElement.querySelector('.net-chart-caption');
@@ -1686,13 +1690,13 @@ describe('DashboardComponent - Net chart and balance strip (ADR 0030)', () => {
     expect(value).toBeTruthy();
     expect(value.textContent).toContain(
       component.formatMoney(
-        component.report().netChart.periods.find(o => o.month === getCurrentPeriod())!.net,
+        component.report().netChart.periods.find(o => o.month === toPeriod)!.net,
       ),
     );
 
     const label = caption.querySelector('.label');
     expect(label).toBeTruthy();
-    expect(label.textContent).toContain(languageService.monthName(getCurrentPeriod()));
+    expect(label.textContent).toContain(languageService.monthName(toPeriod));
   });
 
   it('keeps the caption figure in the mono data voice', async () => {
