@@ -7,8 +7,18 @@ import { ProfileService } from '../../core/services/profile.service';
 import { LanguageService } from '../../core/services/language.service';
 import { DataVersionService } from '../../core/services/data-version.service';
 import { db } from '../../core/db/database';
+import { rendered, resetDb } from '../../../testing/component-testing';
 
-const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 10));
+/* The pencil takes focus back last, so the edit is over by then. */
+function editClosed(
+  fixture: ComponentFixture<SettingsComponent>,
+  pencil: () => HTMLButtonElement | null,
+): Promise<void> {
+  return rendered(fixture, () => {
+    expect(pencil()).toBeTruthy();
+    expect(document.activeElement).toBe(pencil());
+  });
+}
 
 describe('SettingsComponent - pencil edit state (component)', () => {
   let fixture: ComponentFixture<SettingsComponent>;
@@ -20,8 +30,7 @@ describe('SettingsComponent - pencil edit state (component)', () => {
   let categoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [SettingsComponent],
     }).compileComponents();
@@ -41,19 +50,20 @@ describe('SettingsComponent - pencil edit state (component)', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   it('opens the account edit state with name and initial balance', async () => {
     component.startEditAccount(accountId);
-    await flush();
-    expect(component.editingAccount()).toEqual({
-      id: accountId,
-      name: 'Cash',
-      currency: 'EUR',
-      currencyLocked: false,
-      initialBalance: 100000,
-    });
+    await rendered(fixture, () =>
+      expect(component.editingAccount()).toEqual({
+        id: accountId,
+        name: 'Cash',
+        currency: 'EUR',
+        currencyLocked: false,
+        initialBalance: 100000,
+      }),
+    );
     expect(component.editError()).toBe('');
   });
 
@@ -209,8 +219,7 @@ describe('SettingsComponent - account delete-if-unused (ADR 0018)', () => {
   let accountId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [SettingsComponent],
     }).compileComponents();
@@ -225,7 +234,7 @@ describe('SettingsComponent - account delete-if-unused (ADR 0018)', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   it('branches on the data: an unused account gets the inline delete confirm', async () => {
@@ -326,8 +335,7 @@ describe('SettingsComponent - category delete-if-unused (ADR 0018)', () => {
   let categoryId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [SettingsComponent],
     }).compileComponents();
@@ -342,7 +350,7 @@ describe('SettingsComponent - category delete-if-unused (ADR 0018)', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   it('branches on the data: an unused category gets the inline delete confirm', async () => {
@@ -417,8 +425,7 @@ describe('SettingsComponent - no tag affordances', () => {
   let categoryService: CategoryService;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [SettingsComponent],
     }).compileComponents();
@@ -435,7 +442,7 @@ describe('SettingsComponent - no tag affordances', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   it('renders no Tags card among the settings cards', () => {
@@ -486,11 +493,8 @@ describe('SettingsComponent - edit-on-demand rows', () => {
   let accountId: number;
   let categoryId: number;
 
-  const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 10));
-
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [SettingsComponent],
     }).compileComponents();
@@ -509,7 +513,8 @@ describe('SettingsComponent - edit-on-demand rows', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    vi.useRealTimers();
+    await resetDb();
   });
 
   function rowFor(selector: string, name: string): HTMLElement {
@@ -521,6 +526,12 @@ describe('SettingsComponent - edit-on-demand rows', () => {
 
   function pencilFor(row: HTMLElement): HTMLButtonElement {
     return row.querySelector('button[data-edit-pencil]') as HTMLButtonElement;
+  }
+
+  /* The currency turns into a select once the account is known to have no
+     movements: the last change after the edit state opens. */
+  async function editStateSettled(row: HTMLElement): Promise<void> {
+    await rendered(fixture, () => expect(row.querySelector('.edit-state select')).toBeTruthy());
   }
 
   it('displays account name, currency and balance as plain text with a pencil action', () => {
@@ -539,8 +550,7 @@ describe('SettingsComponent - edit-on-demand rows', () => {
     const row = rowFor('.account-row', 'Cash');
     pencilFor(row).click();
     fixture.detectChanges();
-    await flush();
-    fixture.detectChanges();
+    await editStateSettled(row);
 
     const editState = row.querySelector('.edit-state') as HTMLElement;
     expect(editState).toBeTruthy();
@@ -557,10 +567,7 @@ describe('SettingsComponent - edit-on-demand rows', () => {
     fixture.detectChanges();
 
     (editState.querySelector('button[aria-label="Save changes"]') as HTMLButtonElement).click();
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(row.querySelector('.edit-state')).toBeNull();
-    });
+    await editClosed(fixture, () => pencilFor(row));
 
     const updated = await accountService.getById(accountId);
     expect(updated?.name).toBe('Wallet');
@@ -579,9 +586,10 @@ describe('SettingsComponent - edit-on-demand rows', () => {
     nameInput.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
+    const update = vi.spyOn(accountService, 'update');
     (editState.querySelector('button[aria-label="Discard changes"]') as HTMLButtonElement).click();
-    await flush();
-    fixture.detectChanges();
+    await editClosed(fixture, () => pencilFor(row));
+    expect(update).not.toHaveBeenCalled();
 
     const updated = await accountService.getById(accountId);
     expect(updated?.name).toBe('Cash');
@@ -598,10 +606,7 @@ describe('SettingsComponent - edit-on-demand rows', () => {
     nameInput.value = 'Wallet';
     nameInput.dispatchEvent(new Event('input'));
     nameInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(pencilFor(row)).toBeTruthy();
-    });
+    await editClosed(fixture, () => pencilFor(row));
     expect((await accountService.getById(accountId))?.name).toBe('Wallet');
 
     pencilFor(row).click();
@@ -610,9 +615,10 @@ describe('SettingsComponent - edit-on-demand rows', () => {
     const nameInput2 = editState.querySelector('input[type="text"]') as HTMLInputElement;
     nameInput2.value = 'Changed';
     nameInput2.dispatchEvent(new Event('input'));
+    const update = vi.spyOn(accountService, 'update');
     nameInput2.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    await flush();
-    fixture.detectChanges();
+    await editClosed(fixture, () => pencilFor(row));
+    expect(update).not.toHaveBeenCalled();
     expect((await accountService.getById(accountId))?.name).toBe('Wallet');
   });
 
@@ -626,8 +632,7 @@ describe('SettingsComponent - edit-on-demand rows', () => {
     expect(document.activeElement).toBe(nameInput);
 
     nameInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    await flush();
-    fixture.detectChanges();
+    await editClosed(fixture, () => pencilFor(row));
 
     const pencil = row.querySelector(
       `button[data-edit-pencil="account-${accountId}"]`,
@@ -640,16 +645,17 @@ describe('SettingsComponent - edit-on-demand rows', () => {
     const row = rowFor('.account-row', 'Cash');
     pencilFor(row).click();
     fixture.detectChanges();
-    await flush();
-    fixture.detectChanges();
+    await editStateSettled(row);
 
     const balanceInput = row.querySelector('.edit-state input[type="number"]') as HTMLInputElement;
     balanceInput.focus();
+    // Typing may schedule a focus change: run it at once instead of sleeping.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     for (const value of ['1', '12', '123']) {
       balanceInput.value = value;
       balanceInput.dispatchEvent(new Event('input'));
       fixture.detectChanges();
-      await flush();
+      vi.runOnlyPendingTimers();
       fixture.detectChanges();
       expect(document.activeElement).toBe(balanceInput);
     }
@@ -663,15 +669,15 @@ describe('SettingsComponent - edit-on-demand rows', () => {
     const row = rowFor('.account-row', 'Visa');
     pencilFor(row).click();
     fixture.detectChanges();
-    await flush();
-    fixture.detectChanges();
+    await editStateSettled(row);
 
     const limitInput = row.querySelectorAll('.edit-state input[type="number"]')[1] as HTMLInputElement;
     limitInput.focus();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     limitInput.value = '5';
     limitInput.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    await flush();
+    vi.runOnlyPendingTimers();
     fixture.detectChanges();
     expect(document.activeElement).toBe(limitInput);
   });
@@ -689,8 +695,7 @@ describe('SettingsComponent - edit-on-demand rows', () => {
     nameInput.value = 'Bank';
     nameInput.dispatchEvent(new Event('input'));
     (editState.querySelector('button[aria-label="Save changes"]') as HTMLButtonElement).click();
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () => expect(row.querySelector('.edit-error')).toBeTruthy());
 
     const inlineError = row.querySelector('.edit-error') as HTMLElement;
     expect(inlineError).toBeTruthy();
@@ -708,8 +713,9 @@ describe('SettingsComponent - edit-on-demand rows', () => {
     const row = rowFor('.category-row', 'Food');
     pencilFor(row).click();
     fixture.detectChanges();
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () =>
+      expect(row.querySelector<HTMLInputElement>('.edit-state input')?.value).toBe('Food'),
+    );
 
     const editState = row.querySelector('.edit-state') as HTMLElement;
     const nameInput = editState.querySelector('input[type="text"]') as HTMLInputElement;
@@ -718,8 +724,7 @@ describe('SettingsComponent - edit-on-demand rows', () => {
     nameInput.value = 'Groceries';
     nameInput.dispatchEvent(new Event('input'));
     (editState.querySelector('button[aria-label="Save changes"]') as HTMLButtonElement).click();
-    await flush();
-    fixture.detectChanges();
+    await editClosed(fixture, () => pencilFor(row));
     expect((await categoryService.getById(categoryId))?.name).toBe('Groceries');
 
     pencilFor(row).click();
@@ -728,9 +733,10 @@ describe('SettingsComponent - edit-on-demand rows', () => {
     const nameInput2 = editState2.querySelector('input[type="text"]') as HTMLInputElement;
     nameInput2.value = 'Renamed';
     nameInput2.dispatchEvent(new Event('input'));
+    const update = vi.spyOn(categoryService, 'update');
     (editState2.querySelector('button[aria-label="Discard changes"]') as HTMLButtonElement).click();
-    await flush();
-    fixture.detectChanges();
+    await editClosed(fixture, () => pencilFor(row));
+    expect(update).not.toHaveBeenCalled();
     expect((await categoryService.getById(categoryId))?.name).toBe('Groceries');
   });
 
@@ -742,16 +748,16 @@ describe('SettingsComponent - edit-on-demand rows', () => {
     expect(remove).toBeTruthy();
 
     remove.click();
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () =>
+      expect(row.querySelector('button[aria-label="Confirm deletion"]')).toBeTruthy(),
+    );
     expect(row.querySelector('button[aria-label="Confirm deletion"]')).toBeTruthy();
     expect(row.querySelector('button[aria-label="Cancel deletion"]')).toBeTruthy();
 
     (
       row.querySelector('button[aria-label="Confirm deletion"]') as HTMLButtonElement
     ).click();
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () => expect(rowFor('.account-row', 'Cash')).toBeUndefined());
 
     expect(await accountService.getById(accountId)).toBeUndefined();
     expect(rowFor('.account-row', 'Cash')).toBeUndefined();
@@ -764,15 +770,15 @@ describe('SettingsComponent - edit-on-demand rows', () => {
 
     const row = rowFor('.account-row', 'Cash');
     (row.querySelector('button[aria-label="Delete account"]') as HTMLButtonElement).click();
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () =>
+      expect(row.querySelector('button[aria-label="Confirm deletion"]')).toBeTruthy(),
+    );
     expect(row.querySelector('button[aria-label="Cancel deletion"]')).toBeTruthy();
 
     (
       row.querySelector('button[aria-label="Confirm deletion"]') as HTMLButtonElement
     ).click();
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () => expect(rowFor('.account-row', 'Cash')).toBeUndefined());
 
     expect(await accountService.getById(accountId)).toBeUndefined();
     expect(rowFor('.account-row', 'Cash')).toBeUndefined();
@@ -796,8 +802,7 @@ describe('SettingsComponent - edit-on-demand rows', () => {
 
     const row = rowFor('.account-row', 'Cash');
     (row.querySelector('button[aria-label="Delete account"]') as HTMLButtonElement).click();
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () => expect(row.querySelector('.delete-refusal')).toBeTruthy());
 
     const refusal = row.querySelector('.delete-refusal') as HTMLElement;
     expect(refusal).toBeTruthy();
@@ -811,7 +816,7 @@ describe('SettingsComponent - edit-on-demand rows', () => {
     ).find((b) => b.textContent!.trim() === 'Deactivate instead')!;
     expect(fallback).toBeTruthy();
     fallback.click();
-    await flush();
+    await rendered(fixture, () => expect(row.classList.contains('inactive')).toBe(true));
 
     expect((await accountService.getById(accountId))?.active).toBe(false);
   });
@@ -834,8 +839,7 @@ describe('SettingsComponent - edit-on-demand rows', () => {
 
     const row = rowFor('.account-row', 'Cash');
     (row.querySelector('button[aria-label="Delete account"]') as HTMLButtonElement).click();
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () => expect(row.querySelector('.delete-refusal')).toBeTruthy());
     const refusal = row.querySelector('.delete-refusal') as HTMLElement;
     expect(refusal).toBeTruthy();
 
@@ -856,11 +860,8 @@ describe('SettingsComponent - base currency card', () => {
   let component: SettingsComponent;
   let profileService: ProfileService;
 
-  const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 10));
-
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [SettingsComponent],
     }).compileComponents();
@@ -875,7 +876,7 @@ describe('SettingsComponent - base currency card', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   function currencyCard(): HTMLElement {
@@ -887,6 +888,10 @@ describe('SettingsComponent - base currency card', () => {
 
   function pencil(card: HTMLElement): HTMLButtonElement {
     return card.querySelector('button[data-edit-pencil="base-currency-0"]') as HTMLButtonElement;
+  }
+
+  async function editorOpened(card: HTMLElement): Promise<void> {
+    await rendered(fixture, () => expect(card.querySelector('select')?.value).toBe('EUR'));
   }
 
   it('displays the base currency value by default and keeps the neutral currency icon', () => {
@@ -902,8 +907,7 @@ describe('SettingsComponent - base currency card', () => {
     const card = currencyCard();
     pencil(card).click();
     fixture.detectChanges();
-    await flush();
-    fixture.detectChanges();
+    await editorOpened(card);
 
     const select = card.querySelector('select') as HTMLSelectElement;
     expect(select).toBeTruthy();
@@ -915,8 +919,7 @@ describe('SettingsComponent - base currency card', () => {
     select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     (card.querySelector('button[aria-label="Save changes"]') as HTMLButtonElement).click();
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () => expect(card.querySelector('select')).toBeNull());
 
     expect((await profileService.get())!.baseCurrency).toBe('USD');
     expect(card.querySelector('.card-value')!.textContent).toContain('USD');
@@ -927,16 +930,16 @@ describe('SettingsComponent - base currency card', () => {
     const card = currencyCard();
     pencil(card).click();
     fixture.detectChanges();
-    await flush();
-    fixture.detectChanges();
+    await editorOpened(card);
 
     const select = card.querySelector('select') as HTMLSelectElement;
     select.value = 'USD';
     select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
+    const save = vi.spyOn(profileService, 'updateBaseCurrency');
     (card.querySelector('button[aria-label="Discard changes"]') as HTMLButtonElement).click();
-    await flush();
-    fixture.detectChanges();
+    await editClosed(fixture, () => pencil(card));
+    expect(save).not.toHaveBeenCalled();
 
     expect((await profileService.get())!.baseCurrency).toBe('EUR');
     expect(card.querySelector('select')).toBeNull();
@@ -947,8 +950,8 @@ describe('SettingsComponent - base currency card', () => {
     select2.value = 'USD';
     select2.dispatchEvent(new Event('change'));
     select2.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    await flush();
-    fixture.detectChanges();
+    await editClosed(fixture, () => pencil(card));
+    expect(save).not.toHaveBeenCalled();
     expect((await profileService.get())!.baseCurrency).toBe('EUR');
     expect(card.querySelector('select')).toBeNull();
   });
@@ -957,15 +960,13 @@ describe('SettingsComponent - base currency card', () => {
     const card = currencyCard();
     pencil(card).click();
     fixture.detectChanges();
-    await flush();
-    fixture.detectChanges();
+    await editorOpened(card);
 
     const select = card.querySelector('select') as HTMLSelectElement;
     select.value = 'USD';
     select.dispatchEvent(new Event('change'));
     select.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () => expect(card.querySelector('select')).toBeNull());
 
     expect((await profileService.get())!.baseCurrency).toBe('USD');
     expect(card.querySelector('select')).toBeNull();
@@ -977,15 +978,13 @@ describe('SettingsComponent - base currency card', () => {
     const card = currencyCard();
     pencil(card).click();
     fixture.detectChanges();
-    await flush();
-    fixture.detectChanges();
+    await editorOpened(card);
 
     const select = card.querySelector('select') as HTMLSelectElement;
     select.value = 'USD';
     select.dispatchEvent(new Event('change'));
     (card.querySelector('button[aria-label="Save changes"]') as HTMLButtonElement).click();
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () => expect(card.querySelector('.edit-error')).toBeTruthy());
 
     const inlineError = card.querySelector('.edit-error') as HTMLElement;
     expect(inlineError).toBeTruthy();
@@ -1039,16 +1038,14 @@ describe('SettingsComponent - base currency card', () => {
     const card = currencyCard();
     pencil(card).click();
     fixture.detectChanges();
-    await flush();
-    fixture.detectChanges();
+    await editorOpened(card);
 
     await seedTransaction();
     const select = card.querySelector('select') as HTMLSelectElement;
     select.value = 'USD';
     select.dispatchEvent(new Event('change'));
     (card.querySelector('button[aria-label="Save changes"]') as HTMLButtonElement).click();
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () => expect(card.querySelector('.edit-error')).toBeTruthy());
 
     expect((await profileService.get())!.baseCurrency).toBe('EUR');
     expect(card.querySelector('.edit-error')!.textContent).toContain(
@@ -1063,11 +1060,8 @@ describe('SettingsComponent - language card', () => {
   let profileService: ProfileService;
   let languageService: LanguageService;
 
-  const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 10));
-
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [SettingsComponent],
     }).compileComponents();
@@ -1084,7 +1078,7 @@ describe('SettingsComponent - language card', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   function languageCard(): HTMLElement {
@@ -1111,8 +1105,7 @@ describe('SettingsComponent - language card', () => {
   it('reveals the select on pencil and switches language only on tick', async () => {
     pencil().click();
     fixture.detectChanges();
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () => expect(languageCard().querySelector('select')?.value).toBe('en'));
 
     const select = languageCard().querySelector('select') as HTMLSelectElement;
     expect(select).toBeTruthy();
@@ -1127,8 +1120,7 @@ describe('SettingsComponent - language card', () => {
 
     expect(languageService.activeLanguage()).toBe('en');
     (languageCard().querySelector('button[aria-label="Save changes"]') as HTMLButtonElement).click();
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () => expect(languageCard().querySelector('select')).toBeNull());
 
     expect(languageService.activeLanguage()).toBe('es');
     expect((await profileService.get())!.language).toBe('es');
@@ -1144,7 +1136,7 @@ describe('SettingsComponent - language card', () => {
     select.value = 'es';
     select.dispatchEvent(new Event('change'));
     (languageCard().querySelector('button[aria-label="Save changes"]') as HTMLButtonElement).click();
-    await flush();
+    await rendered(fixture, () => expect(languageCard().querySelector('select')).toBeNull());
 
     await languageService.init();
     expect(languageService.activeLanguage()).toBe('es');
@@ -1157,9 +1149,10 @@ describe('SettingsComponent - language card', () => {
     select.value = 'es';
     select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
+    const save = vi.spyOn(languageService, 'setLanguage');
     (languageCard().querySelector('button[aria-label="Discard changes"]') as HTMLButtonElement).click();
-    await flush();
-    fixture.detectChanges();
+    await editClosed(fixture, pencil);
+    expect(save).not.toHaveBeenCalled();
 
     expect(languageService.activeLanguage()).toBe('en');
     expect((await profileService.get())!.language).toBe('en');
@@ -1172,15 +1165,13 @@ describe('SettingsComponent - language card', () => {
   it('applies the language on Enter from the select', async () => {
     pencil().click();
     fixture.detectChanges();
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () => expect(languageCard().querySelector('select')?.value).toBe('en'));
 
     const select = languageCard().querySelector('select') as HTMLSelectElement;
     select.value = 'es';
     select.dispatchEvent(new Event('change'));
     select.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () => expect(languageCard().querySelector('select')).toBeNull());
 
     expect(languageService.activeLanguage()).toBe('es');
     expect(languageCard().querySelector('select')).toBeNull();
@@ -1191,15 +1182,13 @@ describe('SettingsComponent - language card', () => {
 
     pencil().click();
     fixture.detectChanges();
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () => expect(languageCard().querySelector('select')?.value).toBe('en'));
 
     const select = languageCard().querySelector('select') as HTMLSelectElement;
     select.value = 'es';
     select.dispatchEvent(new Event('change'));
     (languageCard().querySelector('button[aria-label="Save changes"]') as HTMLButtonElement).click();
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () => expect(languageCard().querySelector('.edit-error')).toBeTruthy());
 
     const inlineError = languageCard().querySelector('.edit-error') as HTMLElement;
     expect(inlineError).toBeTruthy();
@@ -1215,11 +1204,8 @@ describe('SettingsComponent - dismissible alerts', () => {
   let accountService: AccountService;
   let accountId: number;
 
-  const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 10));
-
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [SettingsComponent],
     }).compileComponents();
@@ -1235,7 +1221,7 @@ describe('SettingsComponent - dismissible alerts', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   function errorAlert(): HTMLElement {
@@ -1298,11 +1284,8 @@ describe('SettingsComponent - LedgerFlow restyle', () => {
   let incomeCategoryId: number;
   let expenseCategoryId: number;
 
-  const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 10));
-
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [SettingsComponent],
     }).compileComponents();
@@ -1322,7 +1305,7 @@ describe('SettingsComponent - LedgerFlow restyle', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   function rowFor(selector: string, name: string): HTMLElement {
@@ -1379,7 +1362,7 @@ describe('SettingsComponent - LedgerFlow restyle', () => {
     expect(reactivate).toBeTruthy();
 
     reactivate.click();
-    await flush();
+    await rendered(fixture, () => expect(row.classList.contains('inactive')).toBe(false));
 
     const updated = await accountService.getById(accountId);
     expect(updated?.active).toBe(true);
@@ -1395,15 +1378,15 @@ describe('SettingsComponent - LedgerFlow restyle', () => {
   it('deletes an unused category after the inline confirm', async () => {
     const row = rowFor('.category-row', 'Food');
     (row.querySelector('button[aria-label="Delete category"]') as HTMLButtonElement).click();
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () =>
+      expect(row.querySelector('button[aria-label="Confirm deletion"]')).toBeTruthy(),
+    );
 
     expect(row.querySelector('button[aria-label="Confirm deletion"]')).toBeTruthy();
     (
       row.querySelector('button[aria-label="Confirm deletion"]') as HTMLButtonElement
     ).click();
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () => expect(rowFor('.category-row', 'Food')).toBeUndefined());
 
     expect(await categoryService.getById(expenseCategoryId)).toBeUndefined();
     expect(rowFor('.category-row', 'Food')).toBeUndefined();
@@ -1428,8 +1411,7 @@ describe('SettingsComponent - LedgerFlow restyle', () => {
 
     const row = rowFor('.category-row', 'Food');
     (row.querySelector('button[aria-label="Delete category"]') as HTMLButtonElement).click();
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () => expect(row.querySelector('.delete-refusal')).toBeTruthy());
 
     const refusal = row.querySelector('.delete-refusal') as HTMLElement;
     expect(refusal).toBeTruthy();
@@ -1443,7 +1425,7 @@ describe('SettingsComponent - LedgerFlow restyle', () => {
     ).find((b) => b.textContent!.trim() === 'Deactivate instead')!;
     expect(fallback).toBeTruthy();
     fallback.click();
-    await flush();
+    await rendered(fixture, () => expect(row.classList.contains('inactive')).toBe(true));
 
     expect((await categoryService.getById(expenseCategoryId))?.active).toBe(false);
   });
@@ -1461,7 +1443,7 @@ describe('SettingsComponent - LedgerFlow restyle', () => {
     expect(reactivate).toBeTruthy();
 
     reactivate.click();
-    await flush();
+    await rendered(fixture, () => expect(row.classList.contains('inactive')).toBe(false));
 
     const updated = await categoryService.getById(expenseCategoryId);
     expect(updated?.active).toBe(true);
@@ -1517,11 +1499,8 @@ describe('SettingsComponent - New-button creation forms', () => {
   let accountId: number;
   let categoryId: number;
 
-  const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 10));
-
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [SettingsComponent],
     }).compileComponents();
@@ -1540,7 +1519,7 @@ describe('SettingsComponent - New-button creation forms', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   function cardFor(title: string): HTMLElement {
@@ -1572,8 +1551,9 @@ describe('SettingsComponent - New-button creation forms', () => {
   it('reveals the inline form when New is clicked and focuses its name input', async () => {
     const card = cardFor('Accounts');
     revealForm(card);
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () =>
+      expect(document.activeElement).toBe(card.querySelector('.inline-form input[type="text"]')),
+    );
 
     const form = card.querySelector('.inline-form') as HTMLElement;
     expect(form).toBeTruthy();
@@ -1597,9 +1577,11 @@ describe('SettingsComponent - New-button creation forms', () => {
       form.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,
     ).find((b) => b.textContent!.trim() === 'Cancel')!;
     expect(cancel).toBeTruthy();
+    const create = vi.spyOn(accountService, 'create');
     cancel.click();
-    await flush();
+    await fixture.whenStable();
     fixture.detectChanges();
+    expect(create).not.toHaveBeenCalled();
 
     expect(card.querySelector('.inline-form')).toBeNull();
     expect(card.querySelector('button[data-edit-pencil]')).toBeTruthy();
@@ -1617,10 +1599,7 @@ describe('SettingsComponent - New-button creation forms', () => {
     fixture.detectChanges();
 
     (form.querySelector('button.btn.primary') as HTMLButtonElement).click();
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(card.querySelector('.inline-form')).toBeNull();
-    });
+    await rendered(fixture, () => expect(card.querySelector('.inline-form')).toBeNull());
 
     const created = (await accountService.getAll()).find((a) => a.name === 'Wallet');
     expect(created).toBeDefined();
@@ -1638,8 +1617,7 @@ describe('SettingsComponent - New-button creation forms', () => {
     fixture.detectChanges();
 
     (form.querySelector('button.btn.primary') as HTMLButtonElement).click();
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () => expect(card.querySelector('.inline-form')).toBeNull());
 
     const created = (await categoryService.getAll()).find((c) => c.name === 'Transport');
     expect(created).toBeDefined();
@@ -1658,8 +1636,7 @@ describe('SettingsComponent - New-button creation forms', () => {
     fixture.detectChanges();
 
     (form.querySelector('button.btn.primary') as HTMLButtonElement).click();
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () => expect(component.errorMessage()).toContain('already exists'));
 
     expect(card.querySelector('.inline-form')).toBeTruthy();
     expect(component.addingAccount()).toBe(true);
@@ -1675,11 +1652,10 @@ describe('SettingsComponent - New-button creation forms', () => {
     nameInput.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     (form.querySelector('button.btn.primary') as HTMLButtonElement).click();
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () => expect(card.querySelector('.inline-form')).toBeNull());
 
     revealForm(card);
-    await flush();
+    await fixture.whenStable();
     fixture.detectChanges();
     form = card.querySelector('.inline-form') as HTMLElement;
     nameInput = form.querySelector('input[type="text"]') as HTMLInputElement;
@@ -1695,11 +1671,8 @@ describe('SettingsComponent - data version refresh', () => {
   let categoryService: CategoryService;
   let dataVersion: DataVersionService;
 
-  const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 10));
-
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [SettingsComponent],
     }).compileComponents();
@@ -1716,7 +1689,7 @@ describe('SettingsComponent - data version refresh', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   it('reloads accounts and categories when the data version changes while mounted', async () => {
@@ -1727,20 +1700,28 @@ describe('SettingsComponent - data version refresh', () => {
 
     dataVersion.bump();
     fixture.detectChanges();
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () =>
+      expect(component.categories().some((c) => c.name === 'Transport')).toBe(true),
+    );
 
     expect(component.accounts().some((a) => a.name === 'Bank')).toBe(true);
     expect(component.categories().some((c) => c.name === 'Transport')).toBe(true);
   });
 
   it('does not reload while the data version stays unchanged', async () => {
+    /* A reload starts with the Base Currency, as soon as the change renders. */
+    const reload = vi.spyOn(TestBed.inject(ProfileService), 'getBaseCurrency');
     await accountService.create('Bank', 'EUR', 0);
     fixture.detectChanges();
-    await flush();
+    await fixture.whenStable();
     fixture.detectChanges();
+    expect(reload).not.toHaveBeenCalled();
 
     expect(component.accounts().some((a) => a.name === 'Bank')).toBe(false);
+
+    // The same spy does see a real reload.
+    dataVersion.bump();
+    await rendered(fixture, () => expect(reload).toHaveBeenCalled());
   });
 });
 
@@ -1751,11 +1732,8 @@ describe('SettingsComponent - credit cards (ADR 0022)', () => {
   let categoryService: CategoryService;
   let cashId: number;
 
-  const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 10));
-
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [SettingsComponent],
     }).compileComponents();
@@ -1772,7 +1750,7 @@ describe('SettingsComponent - credit cards (ADR 0022)', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   function rowFor(selector: string, name: string): HTMLElement {
@@ -1853,7 +1831,7 @@ describe('SettingsComponent - credit cards (ADR 0022)', () => {
     await component.refresh();
 
     component.startEditCard(card.id!);
-    await flush();
+    await rendered(fixture, () => expect(component.editingCard()?.currencyLocked).toBe(false));
     component.editCardName('Mastercard');
     component.editCardCurrency('USD');
     component.editCardBalance(-99900);
@@ -2139,8 +2117,7 @@ describe('SettingsComponent - alphabetical lists', () => {
   let fixture: ComponentFixture<SettingsComponent>;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({
       imports: [SettingsComponent],
     }).compileComponents();
@@ -2164,7 +2141,7 @@ describe('SettingsComponent - alphabetical lists', () => {
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
 
   function names(selector: string): string[] {
@@ -2190,8 +2167,7 @@ describe('SettingsComponent - Default Account', () => {
   let cardId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     await TestBed.configureTestingModule({ imports: [SettingsComponent] }).compileComponents();
     accountService = TestBed.inject(AccountService);
     profileService = TestBed.inject(ProfileService);
@@ -2201,20 +2177,12 @@ describe('SettingsComponent - Default Account', () => {
     await accountService.create('Bank', 'EUR', 0);
     fixture = TestBed.createComponent(SettingsComponent);
     fixture.detectChanges();
-    await rendered(() => expect(star('Visa')).not.toBeNull());
+    await rendered(fixture, () => expect(star('Visa')).not.toBeNull());
   });
 
   afterEach(async () => {
-    await db.delete();
+    await resetDb();
   });
-
-  /* Polls rather than waiting a fixed time: a press saves before it shows. */
-  function rendered(assertion: () => void): Promise<void> {
-    return vi.waitFor(() => {
-      fixture.detectChanges();
-      assertion();
-    });
-  }
 
   function star(name: string): HTMLButtonElement | null {
     const rows = Array.from(
@@ -2230,7 +2198,7 @@ describe('SettingsComponent - Default Account', () => {
 
   async function press(name: string, expected: string[]): Promise<void> {
     star(name)!.click();
-    await rendered(() => expect(pressed()).toEqual(expected));
+    await rendered(fixture, () => expect(pressed()).toEqual(expected));
   }
 
   it('starts with no account chosen', () => {
@@ -2255,15 +2223,15 @@ describe('SettingsComponent - Default Account', () => {
     const component = fixture.componentInstance;
     await Promise.all([component.toggleDefaultAccount(cashId), component.toggleDefaultAccount(cashId)]);
     expect(await profileService.getDefaultAccountId()).toBeNull();
-    await rendered(() => expect(pressed()).toEqual([]));
+    await rendered(fixture, () => expect(pressed()).toEqual([]));
   });
 
   it('offers no star on a deactivated account, and restores the choice on reactivation', async () => {
     await press('Cash', ['Cash']);
     await fixture.componentInstance.deactivateInstead(cashId);
-    await rendered(() => expect(star('Cash')).toBeNull());
+    await rendered(fixture, () => expect(star('Cash')).toBeNull());
 
     await fixture.componentInstance.reactivateAccount(cashId);
-    await rendered(() => expect(pressed()).toEqual(['Cash']));
+    await rendered(fixture, () => expect(pressed()).toEqual(['Cash']));
   });
 });
