@@ -410,8 +410,11 @@ describe('TransferFormComponent', () => {
       fixture.componentRef.setInput('editTransfer', transfer);
       await transferPrefilled(transfer);
       // The well answers the prefilled pair, and the form must not take its rate.
-      await rendered(fixture, () => expect(wellAnswer).toHaveBeenCalled());
+      await rendered(fixture, () =>
+        expect(wellAnswer).toHaveBeenLastCalledWith(expect.objectContaining({ loading: false })),
+      );
 
+      expect(exchangeRateService.getRate).not.toHaveBeenCalled();
       expect(component.form().exchangeRate).toBe(1.2);
     });
 

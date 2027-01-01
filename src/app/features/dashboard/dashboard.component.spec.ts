@@ -650,6 +650,10 @@ describe('DashboardComponent - shared scope', () => {
     await component.ngOnInit();
     fixture.detectChanges();
 
+    // In December the default, Year to date, already is the whole year.
+    component.onScopeChange(currentPeriodScope());
+    fixture.detectChanges();
+
     const presetSelect = fixture.nativeElement.querySelector('select[aria-label="Scope preset"]') as HTMLSelectElement;
 
     presetSelect.selectedIndex = Array.from(presetSelect.options).findIndex(
@@ -2087,8 +2091,9 @@ describe('DashboardComponent - data version refresh', () => {
   let dataVersion: DataVersionService;
   let loaded: MockInstance<(value: boolean) => void>;
 
-  /* Every load ends by marking the screen loaded. */
-  function loadsFinished(count: number): Promise<void> {
+  /* A load marks the screen loaded once its data is in place; only the rates
+     of foreign Accounts, which these tests have none of, come later. */
+  function dataLoaded(count: number): Promise<void> {
     return rendered(fixture, () => expect(loaded).toHaveBeenCalledTimes(count));
   }
 
@@ -2107,7 +2112,7 @@ describe('DashboardComponent - data version refresh', () => {
     await accountService.create('Cash', 'EUR', 100000);
     await component.ngOnInit();
     // Angular's own load and the one awaited above.
-    await loadsFinished(2);
+    await dataLoaded(2);
   });
 
   afterEach(async () => {
@@ -2120,7 +2125,7 @@ describe('DashboardComponent - data version refresh', () => {
     await accountService.create('Bank', 'EUR', 0);
 
     dataVersion.bump();
-    await loadsFinished(3);
+    await dataLoaded(3);
 
     expect(component.report().balances.accounts.map(b => b.account).some((a) => a.name === 'Bank')).toBe(true);
   });
@@ -2138,7 +2143,7 @@ describe('DashboardComponent - data version refresh', () => {
 
     // The next change does reload, and its load is the only one that ran.
     dataVersion.bump();
-    await loadsFinished(3);
+    await dataLoaded(3);
     expect(reload).toHaveBeenCalledTimes(1);
   });
 });

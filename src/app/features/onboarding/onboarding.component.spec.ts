@@ -9,7 +9,7 @@ import { AccountService } from '../../core/services/account.service';
 import { CategoryService } from '../../core/services/category.service';
 import { ProfileService } from '../../core/services/profile.service';
 import { db } from '../../core/db/database';
-import { rendered, resetDb } from '../../../testing/component-testing';
+import { editClosed, rendered, resetDb } from '../../../testing/component-testing';
 
 function stubNavigator(language: string): void {
   vi.stubGlobal('navigator', { language, languages: [language], userAgent: 'vitest' });
@@ -251,16 +251,6 @@ describe('OnboardingComponent', () => {
     return rendered(fixture, () =>
       expect(row.querySelector<HTMLInputElement>('.edit-state input[type="text"]')?.value).toBe(name),
     );
-  }
-
-  /* Focus returns to the pencil last, after a save or a cancel has closed the
-     edit state. */
-  function editClosed(row: HTMLElement): Promise<void> {
-    return rendered(fixture, () => {
-      const pencil = row.querySelector('button[data-edit-pencil]');
-      expect(pencil).toBeTruthy();
-      expect(document.activeElement).toBe(pencil);
-    });
   }
 
   function stageAccounts(): void {
@@ -513,7 +503,7 @@ describe('OnboardingComponent', () => {
     setNgModelValue(nameInput, 'Wallet');
     setNgModelValue(balanceInput, '250000');
     (editState.querySelector('button[aria-label="Save changes"]') as HTMLButtonElement).click();
-    await editClosed(row);
+    await editClosed(fixture, () => pencilFor(row));
 
     expect(component.accounts()[0]).toEqual({ name: 'Wallet', currency: 'EUR', balance: 250000 });
     expect(row.querySelector('.edit-state')).toBeNull();
@@ -531,7 +521,7 @@ describe('OnboardingComponent', () => {
     const nameInput = editState.querySelector('input[type="text"]') as HTMLInputElement;
     setNgModelValue(nameInput, 'Wallet');
     (editState.querySelector('button[aria-label="Discard changes"]') as HTMLButtonElement).click();
-    await editClosed(row);
+    await editClosed(fixture, () => pencilFor(row));
 
     expect(component.accounts()[0].name).toBe('Checking');
     expect(row.querySelector('.edit-state')).toBeNull();
@@ -558,7 +548,7 @@ describe('OnboardingComponent', () => {
     nameInput = editState.querySelector('input[type="text"]') as HTMLInputElement;
     setNgModelValue(nameInput, 'Changed');
     nameInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    await editClosed(row);
+    await editClosed(fixture, () => pencilFor(row));
 
     expect(component.accounts()[0].name).toBe('Wallet');
     expect(row.querySelector('.edit-state')).toBeNull();
@@ -577,7 +567,7 @@ describe('OnboardingComponent', () => {
     expect(document.activeElement).toBe(nameInput);
 
     nameInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    await editClosed(row);
+    await editClosed(fixture, () => pencilFor(row));
 
     const pencil = row.querySelector('button[data-edit-pencil="account-0"]') as HTMLButtonElement;
     expect(pencil).toBeTruthy();
@@ -881,7 +871,7 @@ describe('OnboardingComponent', () => {
     setNgModelValue(nameInput, 'Groceries');
     setNgModelValue(typeSelect, 'income');
     (editState.querySelector('button[aria-label="Save changes"]') as HTMLButtonElement).click();
-    await editClosed(row);
+    await editClosed(fixture, () => pencilFor(row));
 
     expect(row.querySelector('.edit-state')).toBeNull();
     expect(row.querySelector('.category-name')!.textContent!.trim()).toBe('Groceries');
@@ -904,7 +894,7 @@ describe('OnboardingComponent', () => {
     const nameInput = editState.querySelector('input[type="text"]') as HTMLInputElement;
     setNgModelValue(nameInput, 'Groceries');
     (editState.querySelector('button[aria-label="Discard changes"]') as HTMLButtonElement).click();
-    await editClosed(row);
+    await editClosed(fixture, () => pencilFor(row));
 
     expect(component.categories()[0].name).toBe('Food');
     expect(row.querySelector('.edit-state')).toBeNull();
@@ -931,7 +921,7 @@ describe('OnboardingComponent', () => {
     nameInput = editState.querySelector('input[type="text"]') as HTMLInputElement;
     setNgModelValue(nameInput, 'Changed');
     nameInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    await editClosed(row);
+    await editClosed(fixture, () => pencilFor(row));
 
     expect(component.categories()[0].name).toBe('Groceries');
     expect(row.querySelector('.edit-state')).toBeNull();
@@ -990,7 +980,7 @@ describe('OnboardingComponent', () => {
     expect(document.activeElement).toBe(nameInput);
 
     nameInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    await editClosed(row);
+    await editClosed(fixture, () => pencilFor(row));
 
     const pencil = row.querySelector('button[data-edit-pencil="category-0"]') as HTMLButtonElement;
     expect(pencil).toBeTruthy();

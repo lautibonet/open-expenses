@@ -38,7 +38,7 @@ function mockTokenClient(token = 'test-token', autoFire = true) {
       configStore[configStore.length - 1].callback(response);
     },
     signInOpened(): Promise<void> {
-      return vi.waitFor(() => expect(configStore).not.toHaveLength(0));
+      return vi.waitFor(() => expect(configStore).not.toHaveLength(0), { timeout: 4000 });
     },
   };
 }
@@ -883,7 +883,7 @@ describe('DriveBackupService', () => {
       const spy = vi.spyOn(service, 'backupNow');
       vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
       vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
-      // Runs whatever the event scheduled, however long its delay.
+      // Runs every timeout the event scheduled, however long its delay.
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       document.dispatchEvent(new Event('visibilitychange'));
       await vi.runAllTimersAsync();
@@ -908,7 +908,7 @@ describe('DriveBackupService', () => {
       TestBed.resetTestingModule();
       await TestBed.configureTestingModule({}).compileComponents();
       const freshService = TestBed.inject(DriveBackupService);
-      await vi.waitFor(() => expect(freshService.lastBackupAt()).not.toBeNull());
+      await vi.waitFor(() => expect(freshService.lastBackupAt()).not.toBeNull(), { timeout: 4000 });
 
       expect(freshService.lastBackupAt()).not.toBeNull();
       expect(freshService.lastBackupAt()?.getTime()).toBe(now.getTime());

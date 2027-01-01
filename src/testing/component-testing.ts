@@ -1,5 +1,5 @@
 import { ComponentFixture } from '@angular/core/testing';
-import { vi } from 'vitest';
+import { expect, vi } from 'vitest';
 import { db } from '../app/core/db/database';
 
 /* Clears the tables and keeps the connection open. Angular runs ngOnInit on its
@@ -25,4 +25,15 @@ export function rendered(
     },
     { timeout: 4000, interval: 10 },
   );
+}
+
+/* A row's pencil takes focus back last, so its edit is over by then. */
+export function editClosed(
+  fixture: ComponentFixture<unknown>,
+  pencil: () => HTMLButtonElement | null,
+): Promise<void> {
+  return rendered(fixture, () => {
+    expect(pencil()).toBeTruthy();
+    expect(document.activeElement).toBe(pencil());
+  });
 }
