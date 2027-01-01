@@ -1163,6 +1163,7 @@ describe('DashboardComponent - Net chart and balance strip (ADR 0030)', () => {
   }
 
   it('renders one track for each Period of the Scope', async () => {
+    /* October is in both Scopes below: a Scope without movements draws no tracks. */
     await seedMovement(10);
     await openOn();
     fixture.detectChanges();
