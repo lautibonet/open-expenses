@@ -1,8 +1,1 @@
-{
-  "src/app/core/services/drive-backup.service.spec.ts": 4,
-  "src/app/features/dashboard/dashboard.component.spec.ts": 15,
-  "src/app/features/movements/transaction-form/transaction-form.component.spec.ts": 6,
-  "src/app/features/movements/transfer-form/transfer-form.component.spec.ts": 27,
-  "src/app/features/onboarding/onboarding.component.spec.ts": 24,
-  "src/app/shared/components/exchange-rate-well/exchange-rate-well.component.spec.ts": 21
-}
+{}

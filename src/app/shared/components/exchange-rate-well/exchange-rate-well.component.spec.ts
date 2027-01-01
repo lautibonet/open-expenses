@@ -6,6 +6,7 @@ import {
 } from './exchange-rate-well.component';
 import { ExchangeRateService } from '../../../core/services/exchange-rate.service';
 import { OfflineError } from '../../../core/models/offline-error';
+import { rendered } from '../../../../testing/component-testing';
 
 const LABELS: ExchangeRateWellLabels = {
   heading: 'transactionForm.exchangeRate',
@@ -20,10 +21,6 @@ const LABELS: ExchangeRateWellLabels = {
 
 function makeRate(rate: number, date = '2026-08-26') {
   return { rate, from: 'USD', to: 'EUR', date };
-}
-
-function flush(ms = 10): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 describe('ExchangeRateWellComponent', () => {
@@ -53,12 +50,32 @@ describe('ExchangeRateWellComponent', () => {
     fixture.componentRef.setInput(name, value);
   }
 
+  function rateSettled(expected: Partial<RateState>): Promise<void> {
+    return rendered(fixture, () =>
+      expect(component.state()).toMatchObject({ loading: false, ...expected }),
+    );
+  }
+
+  /* The well asks for a rate in the same step that emits its state, so once it
+     has emitted a missing rate that is not loading, it has chosen not to fetch. */
+  function emittedNoRate(): Promise<void> {
+    return rendered(fixture, () =>
+      expect(emitted.at(-1)).toMatchObject({ loading: false, error: '', rate: null }),
+    );
+  }
+
+  function rateInputShows(value: string): Promise<void> {
+    return rendered(fixture, () =>
+      expect(fixture.nativeElement.querySelector('input[name="rate"]')?.value).toBe(value),
+    );
+  }
+
   it('hides the well entirely for a same-currency pair and never fetches', async () => {
     setInput('from', 'EUR');
     setInput('to', 'EUR');
     setInput('date', '2026-08-20');
     fixture.detectChanges();
-    await flush();
+    await emittedNoRate();
 
     expect(fixture.nativeElement.querySelector('.exchange-rate-section')).toBeNull();
     expect(exchangeRateService.getRate).not.toHaveBeenCalled();
@@ -68,7 +85,7 @@ describe('ExchangeRateWellComponent', () => {
     setInput('from', '');
     setInput('to', 'EUR');
     fixture.detectChanges();
-    await flush();
+    await emittedNoRate();
 
     expect(fixture.nativeElement.querySelector('.exchange-rate-section')).toBeNull();
     expect(exchangeRateService.getRate).not.toHaveBeenCalled();
@@ -86,8 +103,7 @@ describe('ExchangeRateWellComponent', () => {
     );
     expect(emitted.at(-1)).toMatchObject({ loading: true, rate: null });
 
-    await flush();
-    fixture.detectChanges();
+    await rateInputShows('1.08');
 
     expect(exchangeRateService.getRate).toHaveBeenCalledWith('USD', 'EUR', '2026-08-20');
     expect(fixture.nativeElement.querySelector('.rate-status')).toBeNull();
@@ -114,13 +130,12 @@ describe('ExchangeRateWellComponent', () => {
     setInput('to', 'EUR');
     setInput('date', '2026-08-20');
     fixture.detectChanges();
-    await flush();
+    await rateSettled({ rate: 1.08 });
 
     exchangeRateService.getRate.mockResolvedValueOnce(makeRate(1.12, '2026-01-15'));
     setInput('date', '2026-01-15');
     fixture.detectChanges();
-    await flush();
-    fixture.detectChanges();
+    await rateSettled({ rate: 1.12 });
 
     expect(exchangeRateService.getRate).toHaveBeenLastCalledWith('USD', 'EUR', '2026-01-15');
     expect(component.state().rate).toBe(1.12);
@@ -130,7 +145,7 @@ describe('ExchangeRateWellComponent', () => {
     setInput('from', 'USD');
     setInput('to', 'EUR');
     fixture.detectChanges();
-    await flush();
+    await rateSettled({ rate: 1.08 });
 
     exchangeRateService.getRate.mockResolvedValue({
       rate: 1.17,
@@ -140,8 +155,7 @@ describe('ExchangeRateWellComponent', () => {
     });
     setInput('from', 'GBP');
     fixture.detectChanges();
-    await flush();
-    fixture.detectChanges();
+    await rateSettled({ rate: 1.17 });
 
     expect(exchangeRateService.getRate).toHaveBeenLastCalledWith('GBP', 'EUR', undefined);
     expect(component.state().rate).toBe(1.17);
@@ -151,12 +165,12 @@ describe('ExchangeRateWellComponent', () => {
     setInput('from', 'USD');
     setInput('to', 'EUR');
     fixture.detectChanges();
-    await flush();
+    await rateSettled({ rate: 1.08 });
     expect(component.state().rate).toBe(1.08);
 
     setInput('from', 'EUR');
     fixture.detectChanges();
-    await flush();
+    await rateSettled({ rate: null });
 
     expect(fixture.nativeElement.querySelector('.exchange-rate-section')).toBeNull();
     expect(component.state()).toMatchObject({ loading: false, error: '', rate: null, date: '' });
@@ -168,8 +182,7 @@ describe('ExchangeRateWellComponent', () => {
     setInput('from', 'USD');
     setInput('to', 'EUR');
     fixture.detectChanges();
-    await flush();
-    fixture.detectChanges();
+    await rateSettled({ error: 'You are offline. Enter the exchange rate manually.' });
 
     expect(fixture.nativeElement.querySelector('.rate-error')?.textContent).toContain(
       'You are offline. Enter the exchange rate manually.',
@@ -186,8 +199,7 @@ describe('ExchangeRateWellComponent', () => {
     setInput('from', 'USD');
     setInput('to', 'EUR');
     fixture.detectChanges();
-    await flush();
-    fixture.detectChanges();
+    await rateSettled({ error: 'Could not fetch the rate. Enter it manually.' });
 
     expect(fixture.nativeElement.querySelector('.rate-error')?.textContent).toContain(
       'Could not fetch the rate. Enter it manually.',
@@ -198,7 +210,7 @@ describe('ExchangeRateWellComponent', () => {
     setInput('from', 'USD');
     setInput('to', 'EUR');
     fixture.detectChanges();
-    await flush();
+    await rateSettled({ rate: 1.08 });
 
     component.onRateInput(1.2);
     fixture.detectChanges();
@@ -212,8 +224,7 @@ describe('ExchangeRateWellComponent', () => {
     setInput('to', 'EUR');
     setInput('date', '2026-08-20');
     fixture.detectChanges();
-    await flush();
-    fixture.detectChanges();
+    await rateSettled({ rate: 1.08 });
 
     component.onRateInput(1.2);
     fixture.detectChanges();
@@ -230,7 +241,7 @@ describe('ExchangeRateWellComponent', () => {
     setInput('to', 'EUR');
     setInput('date', '2026-08-20');
     fixture.detectChanges();
-    await flush();
+    await rateSettled({ rate: 1.08 });
 
     component.onRateInput(1.2);
     fixture.detectChanges();
@@ -238,8 +249,7 @@ describe('ExchangeRateWellComponent', () => {
     exchangeRateService.getRate.mockResolvedValueOnce(makeRate(1.14, '2026-02-01'));
     setInput('date', '2026-02-01');
     fixture.detectChanges();
-    await flush();
-    fixture.detectChanges();
+    await rateSettled({ rate: 1.14 });
 
     const source = fixture.nativeElement.querySelector('.rate-source');
     expect(source?.textContent).toContain('1.14');
@@ -251,8 +261,7 @@ describe('ExchangeRateWellComponent', () => {
     setInput('from', 'USD');
     setInput('to', 'EUR');
     fixture.detectChanges();
-    await flush();
-    fixture.detectChanges();
+    await rateSettled({ rate: 1.08 });
 
     const section = fixture.nativeElement.querySelector('.exchange-rate-section');
     const headings = section.querySelectorAll('h4');
@@ -271,7 +280,7 @@ describe('ExchangeRateWellComponent', () => {
     setInput('date', '2026-08-20');
     setInput('seed', { rate: 1.1, date: 'stored' });
     fixture.detectChanges();
-    await flush();
+    await rateInputShows('1.1');
 
     expect(exchangeRateService.getRate).not.toHaveBeenCalled();
     expect(component.state()).toMatchObject({ loading: false, error: '', rate: 1.1, date: 'stored' });
@@ -288,11 +297,11 @@ describe('ExchangeRateWellComponent', () => {
     setInput('date', '2026-08-20');
     setInput('seed', { rate: 1.1, date: 'stored' });
     fixture.detectChanges();
-    await flush();
+    await rateSettled({ rate: 1.1 });
 
     setInput('date', '2026-01-15');
     fixture.detectChanges();
-    await flush();
+    await rateSettled({ rate: 1.08 });
 
     expect(exchangeRateService.getRate).toHaveBeenCalledWith('USD', 'EUR', '2026-01-15');
     expect(component.state().rate).toBe(1.08);
@@ -303,7 +312,7 @@ describe('ExchangeRateWellComponent', () => {
     setInput('to', 'EUR');
     setInput('seed', { rate: null, date: '', error: 'You are offline.' });
     fixture.detectChanges();
-    await flush();
+    await rateSettled({ error: 'You are offline.' });
 
     expect(exchangeRateService.getRate).not.toHaveBeenCalled();
     expect(component.state()).toMatchObject({ loading: false, error: 'You are offline.', rate: null });
@@ -317,7 +326,9 @@ describe('ExchangeRateWellComponent', () => {
     setInput('to', 'EUR');
     setInput('equivalent', 108);
     fixture.detectChanges();
-    await flush();
+    await rendered(fixture, () =>
+      expect(fixture.nativeElement.querySelector('input[name="equiv"]')?.value).toBe('108'),
+    );
 
     const equiv = fixture.nativeElement.querySelector(
       'input[name="equiv"]',
