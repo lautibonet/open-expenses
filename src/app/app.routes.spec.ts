@@ -7,6 +7,13 @@ import { db } from './core/db/database';
 describe('app routes', () => {
   let router: Router;
 
+  /* Issue #231: the first import of a screen is slow on a busy machine, so it
+     counts against this hook and not against the first test that visits it. */
+  beforeAll(async () => {
+    const screens = [...routes, ...(shellRoute()?.children ?? [])];
+    await Promise.all(screens.map((route) => route.loadComponent?.()));
+  }, 60_000);
+
   beforeEach(async () => {
     TestBed.configureTestingModule({
       providers: [provideRouter(routes)],

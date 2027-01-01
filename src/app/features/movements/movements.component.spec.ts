@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { Location } from '@angular/common';
 import { provideRouter } from '@angular/router';
+import { MockInstance, vi } from 'vitest';
 import { MovementsComponent } from './movements.component';
 import { NetFlowCardComponent } from './net-flow-card/net-flow-card.component';
 import { TransactionService } from '../../core/services/transaction.service';
@@ -40,17 +41,22 @@ function currentPeriodScope(shift = 0): Scope {
 }
 import { TransactionRow, movementOf } from '../../core/movements/movement-list';
 import { todayLocalISO } from '../../core/format/local-date';
+import { rendered, resetDb } from '../../../testing/component-testing';
 
-function flush(ms = 10): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+/* The page announces a save last, once the list has refreshed. */
+function saveAnnounced(fixture: ComponentFixture<MovementsComponent>): Promise<void> {
+  return rendered(fixture, () =>
+    expect(fixture.componentInstance.movementAnnouncement()).not.toBe(''),
+  );
 }
 
-/* Clears the tables and keeps the connection open. Angular runs ngOnInit on its
-   own besides the call a test awaits; deleting the database while that second
-   load is still reading rejects it with an unhandled DatabaseClosedError. */
-async function resetDb(): Promise<void> {
-  await db.open();
-  await Promise.all(db.tables.map((table) => table.clear()));
+function transferPrefilled(
+  fixture: ComponentFixture<MovementsComponent>,
+  transfer: Transfer,
+): Promise<void> {
+  return rendered(fixture, () =>
+    expect(fixture.componentInstance.transferFormCard()?.editingId()).toBe(transfer.id),
+  );
 }
 
 /* A complete row for tests that set the undo toast directly: the toast
@@ -842,7 +848,7 @@ describe('MovementsComponent - period year', () => {
       year: 2026,
     }));
     await card.onSubmit();
-    await flush();
+    await saveAnnounced(fixture);
 
     const txns = await transactionService.getAll();
     expect(txns[0].year).toBe(2026);
@@ -879,7 +885,7 @@ describe('MovementsComponent - period year', () => {
       year: 2026,
     }));
     await component.transferFormCard()!.onSubmit();
-    await flush();
+    await saveAnnounced(fixture);
 
     const transfers = await transferService.getAll();
     expect(transfers[0].year).toBe(2026);
@@ -900,8 +906,7 @@ describe('MovementsComponent - period year', () => {
     );
     await component.ngOnInit();
     component.openTransferForm(t);
-    await flush();
-    fixture.detectChanges();
+    await transferPrefilled(fixture, t);
 
     expect(component.transferFormCard()!.form().year).toBe(2026);
   });
@@ -1037,7 +1042,7 @@ describe('MovementsComponent - transaction note', () => {
       note: 'Weekly groceries',
     }));
     await card.onSubmit();
-    await flush();
+    await saveAnnounced(fixture);
 
     const transactions = await transactionService.getAll();
     expect(transactions.length).toBe(1);
@@ -1059,7 +1064,7 @@ describe('MovementsComponent - transaction note', () => {
     card.form.update((f) => ({ ...f, note: 'Updated note' }));
 
     await card.onSubmit();
-    await flush();
+    await saveAnnounced(fixture);
 
     const updated = await transactionService.getById(t.id!);
     expect(updated!.note).toBe('Updated note');
@@ -1548,7 +1553,7 @@ describe('MovementsComponent - contextual delete confirmation and undo', () => {
     component.scheduleUndoAutoDismiss();
     expect(component.undo()).not.toBeNull();
 
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    await rendered(fixture, () => expect(component.undo()).toBeNull());
 
     expect(component.undo()).toBeNull();
   });
@@ -1578,7 +1583,7 @@ describe('MovementsComponent - contextual delete confirmation and undo', () => {
     component.undo.set(undoneTransactionRow());
     component.scheduleUndoAutoDismiss();
 
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    await rendered(fixture, () => expect(component.undoAnnouncement()).not.toBe(''));
 
     expect(component.undoAnnouncement()).toContain('Undo window closed');
   });
@@ -1594,11 +1599,13 @@ describe('MovementsComponent - contextual delete confirmation and undo', () => {
     await component.ngOnInit();
     const item = component.rows().find((m) => (movementOf(m) as Transaction).id === txn.id)!;
 
+    // Only the undo window: the database keeps its own timers.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     component.requestDelete(item);
     await component.confirmDelete();
     component.dismissUndo();
 
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    vi.advanceTimersByTime(component.undoWindowMs + 1);
 
     expect(component.undoAnnouncement()).not.toContain('Undo window closed');
   });
@@ -1614,6 +1621,8 @@ describe('MovementsComponent - contextual delete confirmation and undo', () => {
     await component.ngOnInit();
     const item = component.rows().find((m) => (movementOf(m) as Transaction).id === txn.id)!;
 
+    // Only the undo window: the database keeps its own timers.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     component.requestDelete(item);
     await component.confirmDelete();
     fixture.detectChanges();
@@ -1632,8 +1641,9 @@ describe('MovementsComponent - contextual delete confirmation and undo', () => {
     expect(component.undo()).toBeNull();
     expect(await transactionService.getAll()).toHaveLength(0);
 
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    vi.advanceTimersByTime(component.undoWindowMs + 1);
     expect(component.undo()).toBeNull();
+    expect(component.undoAnnouncement()).toBe('');
   });
 });
 
@@ -1681,12 +1691,9 @@ describe('MovementsComponent - icon row actions', () => {
     );
   }
 
-  async function settle(): Promise<void> {
-    await fixture.whenStable();
-    for (let i = 0; i < 10; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-    fixture.detectChanges();
+  /* The list refreshes last, after the delete and its undo are in place. */
+  async function rowsGone(): Promise<void> {
+    await rendered(fixture, () => expect(component.rows()).toHaveLength(0));
   }
 
   function actionButtons(): HTMLButtonElement[] {
@@ -1772,7 +1779,7 @@ describe('MovementsComponent - icon row actions', () => {
     component.requestDelete(item);
     fixture.detectChanges();
     await actionButtons()[0].click();
-    await settle();
+    await rowsGone();
 
     expect(await transactionService.getAll()).toHaveLength(0);
     expect((component.undo() && movementOf(component.undo()!).id)).toBe(txn.id);
@@ -1818,7 +1825,7 @@ describe('MovementsComponent - icon row actions', () => {
     expect(buttons[1].getAttribute('aria-label')).toBe('Cancel deletion');
 
     await buttons[0].click();
-    await settle();
+    await rowsGone();
 
     expect(await transferService.getAll()).toHaveLength(0);
     expect((component.undo() && movementOf(component.undo()!).id)).toBe(tr.id);
@@ -1908,8 +1915,7 @@ describe('MovementsComponent - assistive tech', () => {
     form.form.update((f) => ({ ...f, destAccountId: accountId2, sourceAmount: 100 }));
 
     await form.onSubmit();
-    await flush();
-    fixture.detectChanges();
+    await saveAnnounced(fixture);
 
     expect(component.movementAnnouncement()).toContain('Transfer saved');
     const live = fixture.nativeElement.querySelector('[aria-live="polite"]');
@@ -1985,7 +1991,7 @@ describe('MovementsComponent - transaction-form integration', () => {
     }));
 
     await card.onSubmit();
-    await flush();
+    await saveAnnounced(fixture);
 
     const txns = await transactionService.getAll();
     expect(txns.length).toBe(1);
@@ -2009,7 +2015,7 @@ describe('MovementsComponent - transaction-form integration', () => {
     card.form.update((f) => ({ ...f, amount: 99 }));
 
     await card.onSubmit();
-    await flush();
+    await saveAnnounced(fixture);
 
     expect(await transactionService.getAll()).toHaveLength(1);
     const updated = await transactionService.getById(t.id!);
@@ -2036,6 +2042,7 @@ describe('MovementsComponent - transaction-form integration', () => {
 describe('MovementsComponent - translations', () => {
   let fixture: ComponentFixture<MovementsComponent>;
   let component: MovementsComponent;
+  let refresh: MockInstance<MovementsComponent['refresh']>;
 
   beforeEach(async () => {
     await resetDb();
@@ -2045,10 +2052,12 @@ describe('MovementsComponent - translations', () => {
 
     fixture = TestBed.createComponent(MovementsComponent);
     component = fixture.componentInstance;
+    refresh = vi.spyOn(component, 'refresh');
   });
 
   afterEach(async () => {
-    await new Promise<void>(resolve => setTimeout(resolve, 10));
+    /* Angular's own load and the one the test awaits both end in a refresh. */
+    await rendered(fixture, () => expect(refresh).toHaveResolvedTimes(2));
     await resetDb();
   });
 
@@ -2428,7 +2437,7 @@ describe('MovementsComponent - Transaction Form capture form', () => {
     }));
 
     await card.onSubmit();
-    await flush();
+    await saveAnnounced(fixture);
 
     expect(component.showForm()).toBe('none');
     expect(component.editTransaction()).toBeNull();
@@ -2449,7 +2458,7 @@ describe('MovementsComponent - Transaction Form capture form', () => {
 
     const card = component.transactionFormCard()!;
     await card.onSubmit();
-    await flush();
+    await saveAnnounced(fixture);
 
     expect(component.showForm()).toBe('none');
     expect(component.editTransaction()).toBeNull();
@@ -2562,20 +2571,28 @@ describe('MovementsComponent - data version refresh', () => {
 
     dataVersion.bump();
     fixture.detectChanges();
-    await new Promise<void>((resolve) => setTimeout(resolve, 10));
-    fixture.detectChanges();
+    await rendered(fixture, () =>
+      expect(component.categories().some((c) => c.name === 'Transport')).toBe(true),
+    );
 
     expect(component.accounts().some((a) => a.name === 'Bank')).toBe(true);
     expect(component.categories().some((c) => c.name === 'Transport')).toBe(true);
   });
 
   it('does not reload while the data version stays unchanged', async () => {
+    /* A reload starts with the Base Currency, as soon as the change renders. */
+    const reload = vi.spyOn(TestBed.inject(ProfileService), 'getBaseCurrency');
     await accountService.create('Bank', 'EUR', 0);
     fixture.detectChanges();
-    await new Promise<void>((resolve) => setTimeout(resolve, 10));
+    await fixture.whenStable();
     fixture.detectChanges();
+    expect(reload).not.toHaveBeenCalled();
 
     expect(component.accounts().some((a) => a.name === 'Bank')).toBe(false);
+
+    // The same spy does see a real reload.
+    dataVersion.bump();
+    await rendered(fixture, () => expect(reload).toHaveBeenCalled());
   });
 });
 
@@ -2646,8 +2663,7 @@ describe('MovementsComponent - async load gate', () => {
 
     cta.click();
     fixture.detectChanges();
-    await fixture.whenStable();
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await rendered(fixture, () => expect(component.showForm()).toBe('transaction'));
 
     expect(component.showForm()).toBe('transaction');
   });
@@ -2896,7 +2912,7 @@ describe('MovementsComponent - capture form draft protection', () => {
       note: 'savings',
     }));
     await form.onSubmit();
-    await flush();
+    await saveAnnounced(fixture);
 
     component.openTransferForm();
     fixture.detectChanges();
@@ -2919,8 +2935,7 @@ describe('MovementsComponent - capture form draft protection', () => {
     await component.ngOnInit();
 
     component.openTransferForm(t);
-    await flush();
-    fixture.detectChanges();
+    await transferPrefilled(fixture, t);
 
     expect(component.showForm()).toBe('transfer');
     expect(component.editTransfer()).toBe(t);
@@ -2943,8 +2958,7 @@ describe('MovementsComponent - capture form draft protection', () => {
     await component.ngOnInit();
 
     component.openTransferForm(t);
-    await flush();
-    fixture.detectChanges();
+    await transferPrefilled(fixture, t);
     component.transferFormCard()!.form.update((f) => ({ ...f, sourceAmount: 750 }));
 
     component.toggleTransferForm();
@@ -3393,8 +3407,12 @@ describe('MovementsComponent - capture-form consistency', () => {
       date: '2026-08-20',
     }));
     fixture.detectChanges();
-    await flush();
-    fixture.detectChanges();
+    // NgModel defers the model→view write, so the input is the last to change.
+    await rendered(fixture, () =>
+      expect(
+        fixture.nativeElement.querySelector('.exchange-rate-grid input.readonly')?.value,
+      ).toBe('270'),
+    );
 
     expect(form.form().exchangeRate).toBe(1.08);
     expect(form.form().destinationAmount).toBe(270);
@@ -3402,8 +3420,6 @@ describe('MovementsComponent - capture-form consistency', () => {
     const destInput = fixture.nativeElement.querySelector(
       '.exchange-rate-grid input.readonly',
     ) as HTMLInputElement;
-    // NgModel defers the model→view write to a microtask.
-    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(destInput).toBeTruthy();
     expect(destInput.readOnly).toBe(true);
     expect(destInput.value).toBe('270');
@@ -4005,8 +4021,7 @@ describe('MovementsComponent - mobile transfer sheet (#104)', () => {
     await component.ngOnInit();
 
     component.openTransferForm(t);
-    await flush();
-    fixture.detectChanges();
+    await transferPrefilled(fixture, t);
 
     expect(component.showForm()).toBe('transfer');
     expect(sheetEl()).toBeTruthy();
@@ -4017,7 +4032,7 @@ describe('MovementsComponent - mobile transfer sheet (#104)', () => {
 
     form.form.update((f) => ({ ...f, sourceAmount: 750 }));
     await form.onSubmit();
-    await flush();
+    await saveAnnounced(fixture);
 
     expect(component.showForm()).toBe('none');
     fixture.detectChanges();
@@ -4046,8 +4061,7 @@ describe('MovementsComponent - mobile transfer sheet (#104)', () => {
     expect(sheetEl()!.querySelector('.exchange-rate-section')).toBeNull();
 
     await form.onSubmit();
-    await flush();
-    fixture.detectChanges();
+    await saveAnnounced(fixture);
 
     expect(component.showForm()).toBe('none');
     const transfers = await transferService.getAll();
@@ -4070,14 +4084,14 @@ describe('MovementsComponent - mobile transfer sheet (#104)', () => {
     }));
     form.onDateChange('2026-08-20');
     fixture.detectChanges();
-    await flush();
+    await rendered(fixture, () => expect(form.form().exchangeRate).toBe(1.08));
 
     expect(exchangeRateService.getRate).toHaveBeenCalledWith('USD', 'EUR', '2026-08-20');
     expect(form.form().exchangeRate).toBe(1.08);
     expect(sheetEl()!.querySelector('.exchange-rate-section')).toBeTruthy();
 
     await form.onSubmit();
-    await flush();
+    await saveAnnounced(fixture);
 
     const transfers = await transferService.getAll();
     expect(transfers).toHaveLength(1);
@@ -4097,8 +4111,10 @@ describe('MovementsComponent - mobile transfer sheet (#104)', () => {
     await component.ngOnInit();
 
     component.openTransferForm(t);
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () =>
+      expect(component.transferFormCard()?.rateState()).toMatchObject({ loading: false, rate: 1.05 }),
+    );
+    expect(exchangeRateService.getRate).not.toHaveBeenCalled();
 
     const form = component.transferFormCard()!;
     expect(sheetEl()!.querySelector('.exchange-rate-section')).toBeTruthy();
@@ -4106,7 +4122,7 @@ describe('MovementsComponent - mobile transfer sheet (#104)', () => {
 
     form.form.update((f) => ({ ...f, sourceAmount: 200, destinationAmount: 210 }));
     await form.onSubmit();
-    await flush();
+    await saveAnnounced(fixture);
 
     const transfers = await transferService.getAll();
     expect(transfers).toHaveLength(1);
