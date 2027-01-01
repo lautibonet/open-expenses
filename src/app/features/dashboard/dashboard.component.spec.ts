@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { readFileSync } from 'node:fs';
+import { MockInstance, vi } from 'vitest';
 import { DashboardComponent } from './dashboard.component';
 import { TransactionService } from '../../core/services/transaction.service';
 import { TransferService } from '../../core/services/transfer.service';
@@ -19,6 +20,7 @@ import {
   shiftPeriod,
 } from '../../core/types/period.type';
 import { Scope, defaultStatsScope } from '../../core/scope/scope';
+import { rendered, resetDb } from '../../../testing/component-testing';
 
 /* A Scope from one Period through another; the To defaults to the From. */
 function scopeOf(fromMonth: number, fromYear: number, toMonth = fromMonth, toYear = fromYear): Scope {
@@ -32,16 +34,6 @@ function scopeOf(fromMonth: number, fromYear: number, toMonth = fromMonth, toYea
 function currentPeriodScope(shift = 0): Scope {
   const period = shiftPeriod({ year: getCurrentYear(), month: getCurrentPeriod() }, shift);
   return { from: period, to: period };
-}
-
-/** Keep the Dexie connection open for the whole file and just clear the
- * tables between tests. Closing/recreating the db (delete + open) aborts
- * whatever component chain Angular's change detection started but the test
- * never awaited (ngOnInit is also invoked by the first detectChanges), and
- * that abort surfaces as an unhandled DatabaseClosedError. */
-async function resetDb(): Promise<void> {
-  await db.open();
-  await Promise.all(db.tables.map(t => t.clear()));
 }
 
 describe('DashboardComponent', () => {
@@ -65,7 +57,6 @@ describe('DashboardComponent', () => {
   });
 
   afterEach(async () => {
-    await new Promise<void>(resolve => setTimeout(resolve, 10));
     await resetDb();
   });
 
@@ -297,7 +288,6 @@ describe('DashboardComponent - period-end balances', () => {
   });
 
   afterEach(async () => {
-    await new Promise<void>(resolve => setTimeout(resolve, 10));
     await resetDb();
   });
 
@@ -342,7 +332,6 @@ describe('DashboardComponent - shared scope', () => {
   });
 
   afterEach(async () => {
-    await new Promise<void>(resolve => setTimeout(resolve, 10));
     await resetDb();
   });
 
@@ -661,15 +650,17 @@ describe('DashboardComponent - shared scope', () => {
     await component.ngOnInit();
     fixture.detectChanges();
 
+    // In December the default, Year to date, already is the whole year.
+    component.onScopeChange(currentPeriodScope());
+    fixture.detectChanges();
+
     const presetSelect = fixture.nativeElement.querySelector('select[aria-label="Scope preset"]') as HTMLSelectElement;
-    const flush = () => new Promise<void>(resolve => setTimeout(resolve, 10));
 
     presetSelect.selectedIndex = Array.from(presetSelect.options).findIndex(
       o => o.textContent?.trim() === 'Whole year',
     );
     presetSelect.dispatchEvent(new Event('change'));
-    await flush();
-    fixture.detectChanges();
+    await rendered(fixture, () => expect(component.scope()).toEqual(scopeOf(1, year, 12, year)));
 
     expect(component.scope()).toEqual(scopeOf(1, year, 12, year));
     expect(component.report().kpis.totals.income).toBe(3000);
@@ -720,7 +711,6 @@ describe('DashboardComponent - page header, scope control and restyled cards', (
   }
 
   afterEach(async () => {
-    await new Promise<void>(resolve => setTimeout(resolve, 10));
     await resetDb();
   });
 
@@ -963,7 +953,6 @@ describe('DashboardComponent - translations', () => {
   });
 
   afterEach(async () => {
-    await new Promise<void>(resolve => setTimeout(resolve, 10));
     await resetDb();
   });
 
@@ -1022,7 +1011,6 @@ describe('DashboardComponent - KPI row layout and mono weights', () => {
   });
 
   afterEach(async () => {
-    await new Promise<void>(resolve => setTimeout(resolve, 10));
     await resetDb();
   });
 
@@ -1124,7 +1112,6 @@ describe('DashboardComponent - Net chart and balance strip (ADR 0030)', () => {
   });
 
   afterEach(async () => {
-    await new Promise<void>(resolve => setTimeout(resolve, 10));
     await resetDb();
   });
 
@@ -1986,7 +1973,6 @@ describe('DashboardComponent - conversion degradation warnings', () => {
   });
 
   afterEach(async () => {
-    await new Promise<void>(resolve => setTimeout(resolve, 10));
     await resetDb();
   });
 
@@ -2103,6 +2089,13 @@ describe('DashboardComponent - data version refresh', () => {
   let component: DashboardComponent;
   let accountService: AccountService;
   let dataVersion: DataVersionService;
+  let loaded: MockInstance<(value: boolean) => void>;
+
+  /* A load marks the screen loaded once its data is in place; only the rates
+     of foreign Accounts, which these tests have none of, come later. */
+  function dataLoaded(count: number): Promise<void> {
+    return rendered(fixture, () => expect(loaded).toHaveBeenCalledTimes(count));
+  }
 
   beforeEach(async () => {
     await resetDb();
@@ -2112,17 +2105,17 @@ describe('DashboardComponent - data version refresh', () => {
 
     fixture = TestBed.createComponent(DashboardComponent);
     component = fixture.componentInstance;
+    loaded = vi.spyOn(component.isLoaded, 'set');
     accountService = TestBed.inject(AccountService);
     dataVersion = TestBed.inject(DataVersionService);
 
     await accountService.create('Cash', 'EUR', 100000);
     await component.ngOnInit();
-    fixture.detectChanges();
-    await new Promise<void>((resolve) => setTimeout(resolve, 10));
+    // Angular's own load and the one awaited above.
+    await dataLoaded(2);
   });
 
   afterEach(async () => {
-    await new Promise<void>((resolve) => setTimeout(resolve, 10));
     await resetDb();
   });
 
@@ -2132,20 +2125,26 @@ describe('DashboardComponent - data version refresh', () => {
     await accountService.create('Bank', 'EUR', 0);
 
     dataVersion.bump();
-    fixture.detectChanges();
-    await new Promise<void>((resolve) => setTimeout(resolve, 10));
-    fixture.detectChanges();
+    await dataLoaded(3);
 
     expect(component.report().balances.accounts.map(b => b.account).some((a) => a.name === 'Bank')).toBe(true);
   });
 
   it('does not reload while the data version stays unchanged', async () => {
+    /* A reload starts with the Base Currency. */
+    const reload = vi.spyOn(TestBed.inject(ProfileService), 'getBaseCurrency');
     await accountService.create('Bank', 'EUR', 0);
     fixture.detectChanges();
-    await new Promise<void>((resolve) => setTimeout(resolve, 10));
+    await fixture.whenStable();
     fixture.detectChanges();
+    expect(reload).not.toHaveBeenCalled();
 
     expect(component.report().balances.accounts.map(b => b.account).some((a) => a.name === 'Bank')).toBe(false);
+
+    // The next change does reload, and its load is the only one that ran.
+    dataVersion.bump();
+    await dataLoaded(3);
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -2166,7 +2165,6 @@ describe('DashboardComponent - Stats design-spec conformance', () => {
   });
 
   afterEach(async () => {
-    await new Promise<void>(resolve => setTimeout(resolve, 10));
     await resetDb();
   });
 
@@ -2239,7 +2237,6 @@ describe('DashboardComponent - conditional debt total and card rows', () => {
   });
 
   afterEach(async () => {
-    await new Promise<void>(resolve => setTimeout(resolve, 10));
     await resetDb();
   });
 

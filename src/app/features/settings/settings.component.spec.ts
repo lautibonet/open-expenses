@@ -7,18 +7,7 @@ import { ProfileService } from '../../core/services/profile.service';
 import { LanguageService } from '../../core/services/language.service';
 import { DataVersionService } from '../../core/services/data-version.service';
 import { db } from '../../core/db/database';
-import { rendered, resetDb } from '../../../testing/component-testing';
-
-/* The pencil takes focus back last, so the edit is over by then. */
-function editClosed(
-  fixture: ComponentFixture<SettingsComponent>,
-  pencil: () => HTMLButtonElement | null,
-): Promise<void> {
-  return rendered(fixture, () => {
-    expect(pencil()).toBeTruthy();
-    expect(document.activeElement).toBe(pencil());
-  });
-}
+import { editClosed, rendered, resetDb } from '../../../testing/component-testing';
 
 describe('SettingsComponent - pencil edit state (component)', () => {
   let fixture: ComponentFixture<SettingsComponent>;

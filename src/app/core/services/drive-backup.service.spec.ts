@@ -11,6 +11,7 @@ import { db } from '../db/database';
 import { TranslationError } from '../models/translation-error';
 import { BackupSnapshot } from '../../backup/backup-snapshot';
 import { DataVersionService } from './data-version.service';
+import { resetDb } from '../../../testing/component-testing';
 
 function mockTokenClient(token = 'test-token', autoFire = true) {
   const configStore: any[] = [];
@@ -35,6 +36,9 @@ function mockTokenClient(token = 'test-token', autoFire = true) {
   return {
     fireCallback(response: any) {
       configStore[configStore.length - 1].callback(response);
+    },
+    signInOpened(): Promise<void> {
+      return vi.waitFor(() => expect(configStore).not.toHaveLength(0), { timeout: 4000 });
     },
   };
 }
@@ -76,8 +80,7 @@ describe('DriveBackupService', () => {
   let transferService: TransferService;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
     localStorage.clear();
 
     if (!globalThis.crypto) {
@@ -105,7 +108,7 @@ describe('DriveBackupService', () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     delete (globalThis as any).google;
-    await db.delete();
+    await resetDb();
   });
 
   describe('initial state', () => {
@@ -160,7 +163,7 @@ describe('DriveBackupService', () => {
       const client = mockTokenClient('test-token', false);
 
       const connecting = service.connect();
-      await new Promise((r) => setTimeout(r, 0));
+      await client.signInOpened();
       client.fireCallback({ error: 'access_denied' });
 
       await expect(connecting).rejects.toThrow('backup.error.oauth.denied');
@@ -222,7 +225,7 @@ describe('DriveBackupService', () => {
       const client = mockTokenClient('test-token', false);
 
       const backingUp = service.backupNow();
-      await new Promise((r) => setTimeout(r, 0));
+      await client.signInOpened();
       client.fireCallback({ error: 'access_denied' });
 
       await expect(backingUp).rejects.toThrow('backup.error.oauth.denied');
@@ -870,12 +873,20 @@ describe('DriveBackupService', () => {
   });
 
   describe('manual-only backups', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     it('should not trigger a backup when the tab is hidden', async () => {
       await connectAsTestUser(service);
 
       const spy = vi.spyOn(service, 'backupNow');
+      vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      // Runs every timeout the event scheduled, however long its delay.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       document.dispatchEvent(new Event('visibilitychange'));
-      await new Promise((r) => setTimeout(r, 0));
+      await vi.runAllTimersAsync();
 
       expect(spy).not.toHaveBeenCalled();
     });
@@ -897,7 +908,7 @@ describe('DriveBackupService', () => {
       TestBed.resetTestingModule();
       await TestBed.configureTestingModule({}).compileComponents();
       const freshService = TestBed.inject(DriveBackupService);
-      await new Promise((r) => setTimeout(r, 500));
+      await vi.waitFor(() => expect(freshService.lastBackupAt()).not.toBeNull(), { timeout: 4000 });
 
       expect(freshService.lastBackupAt()).not.toBeNull();
       expect(freshService.lastBackupAt()?.getTime()).toBe(now.getTime());

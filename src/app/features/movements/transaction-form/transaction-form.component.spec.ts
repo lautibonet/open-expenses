@@ -11,12 +11,9 @@ import { Transaction } from '../../../core/models/transaction.model';
 import { db } from '../../../core/db/database';
 import { getCurrentPeriod, getCurrentYear } from '../../../core/types/period.type';
 import { todayLocalISO } from '../../../core/format/local-date';
+import { rendered, resetDb } from '../../../../testing/component-testing';
 
 const STORAGE_KEY = 'open-expenses.transaction-form.last-selection';
-
-function flush(ms = 10): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 function makeAccount(id: number, name: string, currency: string): Account {
   return { id, name, currency, initialBalance: 0, active: true, kind: 'cash', createdAt: new Date() };
@@ -50,8 +47,7 @@ describe('TransactionFormComponent', () => {
 
   beforeEach(async () => {
     localStorage.clear();
-    await db.delete();
-    await db.open();
+    await resetDb();
 
     exchangeRateService = {
       getRate: vi
@@ -86,8 +82,12 @@ describe('TransactionFormComponent', () => {
 
   afterEach(async () => {
     localStorage.clear();
-    await db.delete();
+    await resetDb();
   });
+
+  function rateApplied(rate: number): Promise<void> {
+    return rendered(fixture, () => expect(component.form().exchangeRate).toBe(rate));
+  }
 
   it('renders the full form with every field and no compact mode', async () => {
     await component.ngOnInit();
@@ -198,7 +198,7 @@ describe('TransactionFormComponent', () => {
     fixture.detectChanges();
     component.onAccountChange(usdAccount.id!);
     fixture.detectChanges();
-    await flush();
+    await rateApplied(1.08);
 
     component.form.update((f) => ({ ...f, amount: 100 }));
     let saved = 0;
@@ -219,7 +219,7 @@ describe('TransactionFormComponent', () => {
     fixture.detectChanges();
     component.onAccountChange(usdAccount.id!);
     fixture.detectChanges();
-    await flush();
+    await rendered(fixture, () => expect(component.rateState().error).not.toBe(''));
 
     component.form.update((f) => ({ ...f, amount: 100 }));
     let saved = 0;
@@ -246,7 +246,7 @@ describe('TransactionFormComponent', () => {
     fixture.detectChanges();
     component.onAccountChange(usdAccount.id!);
     fixture.detectChanges();
-    await flush();
+    await rateApplied(1.08);
     expect(exchangeRateService.getRate).toHaveBeenCalledWith('USD', 'EUR', component.form().date);
 
     exchangeRateService.getRate.mockResolvedValueOnce({
@@ -255,7 +255,7 @@ describe('TransactionFormComponent', () => {
 
     component.onDateChange('2026-01-15');
     fixture.detectChanges();
-    await flush();
+    await rateApplied(1.12);
 
     expect(exchangeRateService.getRate).toHaveBeenCalledWith('USD', 'EUR', '2026-01-15');
     expect(component.form().exchangeRate).toBe(1.12);
@@ -377,7 +377,7 @@ describe('TransactionFormComponent', () => {
     await component.ngOnInit();
     component.onAccountChange(usdAccount.id!);
     component.onCategoryChange(payroll.id!);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await rateApplied(1.08);
     component.form.update((f) => ({ ...f, amount: 50 }));
     await component.onSubmit();
 
@@ -605,7 +605,7 @@ describe('TransactionFormComponent', () => {
   it('explains why the save button is disabled while the rate is missing', async () => {
     await component.ngOnInit();
     component.onAccountChange(usdAccount.id!);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await rateApplied(1.08);
     component.form.update((f) => ({ ...f, amount: 25 }));
 
     component.rateState.set({ loading: true, error: '', rate: null, date: '' });
@@ -673,9 +673,7 @@ describe('TransactionFormComponent - translations', () => {
 
   beforeEach(async () => {
     localStorage.clear();
-    // The previous describe's teardown deleted (and closed) the database;
-    // setLanguage writes the profile, so open a fresh one.
-    await db.open();
+    await resetDb();
     const exchangeRateService = {
       getRate: vi.fn().mockResolvedValue({ rate: 1.08, from: 'USD', to: 'EUR', date: '2026-08-26' }),
     };

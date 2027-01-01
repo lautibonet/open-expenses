@@ -9,10 +9,7 @@ import { Account } from '../../../core/models/account.model';
 import { Transfer } from '../../../core/models/transfer.model';
 import { getCurrentPeriod, getCurrentYear } from '../../../core/types/period.type';
 import { todayLocalISO } from '../../../core/format/local-date';
-
-function flush(ms = 10): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
+import { rendered, resetDb } from '../../../../testing/component-testing';
 
 describe('TransferFormComponent', () => {
   let fixture: ComponentFixture<TransferFormComponent>;
@@ -24,8 +21,7 @@ describe('TransferFormComponent', () => {
   let usdAccountId: number;
 
   beforeEach(async () => {
-    await db.delete();
-    await db.open();
+    await resetDb();
 
     exchangeRateService = {
       getRate: vi
@@ -78,12 +74,20 @@ describe('TransferFormComponent', () => {
     // The LanguageService is a worker-wide singleton: reset it so a Spanish
     // assertion here never leaks into later spec files.
     await TestBed.inject(LanguageService).setLanguage('en');
-    await db.delete();
+    await resetDb();
     vi.restoreAllMocks();
   });
 
   function rateSection(): Element | null {
     return fixture.nativeElement.querySelector('.exchange-rate-section');
+  }
+
+  function rateApplied(rate: number): Promise<void> {
+    return rendered(fixture, () => expect(component.form().exchangeRate).toBe(rate));
+  }
+
+  function transferPrefilled(transfer: Transfer): Promise<void> {
+    return rendered(fixture, () => expect(component.editingId()).toBe(transfer.id));
   }
 
   describe('fields and defaults', () => {
@@ -304,7 +308,7 @@ describe('TransferFormComponent', () => {
       component.form.update((f) => ({ ...f, destAccountId: eurAccountId }));
       component.onDateChange('2026-08-20');
       fixture.detectChanges();
-      await flush();
+      await rateApplied(1.08);
 
       expect(exchangeRateService.getRate).toHaveBeenCalledWith('USD', 'EUR', '2026-08-20');
       expect(component.form().exchangeRate).toBe(1.08);
@@ -321,7 +325,7 @@ describe('TransferFormComponent', () => {
       component.form.update((f) => ({ ...f, destAccountId: eurAccountId }));
       component.onDateChange('2026-08-20');
       fixture.detectChanges();
-      await flush();
+      await rateApplied(1.08);
       expect(component.form().exchangeRate).toBe(1.08);
 
       exchangeRateService.getRate.mockResolvedValueOnce({
@@ -333,7 +337,7 @@ describe('TransferFormComponent', () => {
 
       component.onDateChange('2026-01-15');
       fixture.detectChanges();
-      await flush();
+      await rateApplied(1.12);
 
       expect(exchangeRateService.getRate).toHaveBeenCalledWith('USD', 'EUR', '2026-01-15');
       expect(component.form().exchangeRate).toBe(1.12);
@@ -344,12 +348,17 @@ describe('TransferFormComponent', () => {
       fixture.detectChanges();
 
       component.onSourceChange(eur2AccountId);
+      component.onDestChange(eurAccountId);
       fixture.detectChanges();
-      await flush();
 
       expect(exchangeRateService.getRate).not.toHaveBeenCalled();
       expect(component.form().exchangeRate).toBe(1);
       expect(rateSection()).toBeNull();
+
+      // The next pair does fetch, and its rate is the only one ever asked for.
+      component.onSourceChange(usdAccountId);
+      await rateApplied(1.08);
+      expect(exchangeRateService.getRate).toHaveBeenCalledTimes(1);
     });
 
     it('drops the rate when the pair changes to a shared currency', async () => {
@@ -358,12 +367,12 @@ describe('TransferFormComponent', () => {
       component.onDestChange(eurAccountId);
       component.onSourceAmountChange(100);
       fixture.detectChanges();
-      await flush();
+      await rateApplied(1.08);
       expect(component.form().destinationAmount).toBe(108);
 
       component.onSourceChange(eur2AccountId);
       fixture.detectChanges();
-      await flush();
+      await rateApplied(1);
 
       expect(component.form().exchangeRate).toBe(1);
       expect(component.form().destinationAmount).toBe(100);
@@ -381,7 +390,8 @@ describe('TransferFormComponent', () => {
       component.onSourceChange(eur2AccountId);
       fixture.detectChanges();
       resolveRate({ rate: 1.08, from: 'USD', to: 'EUR', date: '2026-08-26' });
-      await flush();
+      // The late rate has reached the form, which must not apply it.
+      await rendered(fixture, () => expect(component.rateState().rate).toBe(1.08));
 
       expect(component.form().exchangeRate).toBe(1);
       expect(component.form().destinationAmount).toBe(100);
@@ -396,10 +406,15 @@ describe('TransferFormComponent', () => {
         (await db.accounts.toArray()).filter((a) => a.id !== usdAccountId),
       );
       fixture.detectChanges();
+      const wellAnswer = vi.spyOn(component, 'onWellStateChange');
       fixture.componentRef.setInput('editTransfer', transfer);
-      fixture.detectChanges();
-      await flush();
+      await transferPrefilled(transfer);
+      // The well answers the prefilled pair, and the form must not take its rate.
+      await rendered(fixture, () =>
+        expect(wellAnswer).toHaveBeenLastCalledWith(expect.objectContaining({ loading: false })),
+      );
 
+      expect(exchangeRateService.getRate).not.toHaveBeenCalled();
       expect(component.form().exchangeRate).toBe(1.2);
     });
 
@@ -411,7 +426,7 @@ describe('TransferFormComponent', () => {
       component.form.update((f) => ({ ...f, destAccountId: eurAccountId }));
       component.onDateChange('2026-08-20');
       fixture.detectChanges();
-      await flush();
+      await rateApplied(1.08);
 
       component.form.update((f) => ({ ...f, exchangeRate: 1.15 }));
       component.onSourceAmountChange(200);
@@ -427,8 +442,7 @@ describe('TransferFormComponent', () => {
       component.form.update((f) => ({ ...f, destAccountId: eurAccountId }));
       component.onDateChange('2026-08-20');
       fixture.detectChanges();
-      await flush();
-      fixture.detectChanges();
+      await rateApplied(1.08);
 
       const rateText = fixture.nativeElement.querySelector('.rate-source');
       expect(rateText).toBeTruthy();
@@ -445,8 +459,7 @@ describe('TransferFormComponent', () => {
       component.form.update((f) => ({ ...f, destAccountId: eurAccountId }));
       component.onDateChange('2026-08-20');
       fixture.detectChanges();
-      await flush();
-      fixture.detectChanges();
+      await rateApplied(1.08);
 
       const el = fixture.nativeElement;
       const before = el.querySelector('.rate-source').textContent;
@@ -468,8 +481,7 @@ describe('TransferFormComponent', () => {
       component.form.update((f) => ({ ...f, destAccountId: eurAccountId }));
       component.onDateChange('2026-08-20');
       fixture.detectChanges();
-      await flush();
-      fixture.detectChanges();
+      await rateApplied(1.08);
 
       exchangeRateService.getRate.mockResolvedValueOnce({
         rate: 1.14,
@@ -479,8 +491,7 @@ describe('TransferFormComponent', () => {
       });
       component.onDateChange('2026-02-01');
       fixture.detectChanges();
-      await flush();
-      fixture.detectChanges();
+      await rateApplied(1.14);
 
       const rateText = fixture.nativeElement.querySelector('.rate-source');
       expect(rateText.textContent).toContain('1.14');
@@ -494,8 +505,7 @@ describe('TransferFormComponent', () => {
       component.onSourceChange(usdAccountId);
       component.form.update((f) => ({ ...f, destAccountId: eurAccountId }));
       fixture.detectChanges();
-      await flush();
-      fixture.detectChanges();
+      await rateApplied(1.08);
 
       const el = fixture.nativeElement;
       const section = el.querySelector('.exchange-rate-section');
@@ -533,8 +543,7 @@ describe('TransferFormComponent', () => {
         2026,
       );
       fixture.componentRef.setInput('editTransfer', t);
-      await flush();
-      fixture.detectChanges();
+      await transferPrefilled(t);
 
       expect(component.editingId()).toBe(t.id);
       expect(component.form().sourceAccountId).toBe(eurAccountId);
@@ -556,11 +565,12 @@ describe('TransferFormComponent', () => {
         1.05,
       );
       fixture.componentRef.setInput('editTransfer', t);
-      await flush();
-      fixture.detectChanges();
+      // A fetch would show here as a loading state.
+      await rendered(fixture, () =>
+        expect(component.rateState()).toMatchObject({ loading: false, rate: 1.05 }),
+      );
 
       expect(component.form().exchangeRate).toBe(1.05);
-      await flush();
       expect(exchangeRateService.getRate).not.toHaveBeenCalled();
       expect(rateSection()).toBeTruthy();
     });
@@ -575,8 +585,7 @@ describe('TransferFormComponent', () => {
         'savings',
       );
       fixture.componentRef.setInput('editTransfer', t);
-      await flush();
-      fixture.detectChanges();
+      await transferPrefilled(t);
 
       expect(rateSection()).toBeNull();
     });
@@ -617,7 +626,7 @@ describe('TransferFormComponent', () => {
       component.form.update((f) => ({ ...f, destAccountId: eurAccountId, sourceAmount: 100 }));
       component.onDateChange('2026-08-20');
       fixture.detectChanges();
-      await flush();
+      await rateApplied(1.08);
 
       await component.onSubmit();
 
@@ -658,8 +667,7 @@ describe('TransferFormComponent', () => {
         'savings',
       );
       fixture.componentRef.setInput('editTransfer', t);
-      await flush();
-      fixture.detectChanges();
+      await transferPrefilled(t);
 
       component.form.update((f) => ({ ...f, sourceAmount: 750 }));
 
@@ -996,8 +1004,9 @@ describe('TransferFormComponent', () => {
       fixture.detectChanges();
       component.onSourceChange(eurAccountId);
       component.onDestChange(cardAccountId);
-      await flush();
-      fixture.detectChanges();
+      await rendered(fixture, () =>
+        expect(fixture.nativeElement.querySelector('.card-balance-hint')).toBeTruthy(),
+      );
 
       const hint = fixture.nativeElement.querySelector('.card-balance-hint');
       expect(hint).toBeTruthy();
@@ -1070,8 +1079,8 @@ describe('TransferFormComponent', () => {
       await db.transfers.update(t.id!, { categoryId: otherExpenseId });
       const stored = await transferService.getById(t.id!);
       fixture.componentRef.setInput('editTransfer', stored!);
-      await flush();
-      fixture.detectChanges();
+      // NgModel defers the model→view write, so the input is the last to change.
+      await rendered(fixture, () => expect(paymentCategoryInput()?.value).toBe('Visa payment'));
 
       expect(paymentCategoryInput().value).toBe('Visa payment');
     });
@@ -1096,8 +1105,7 @@ describe('TransferFormComponent', () => {
       component.form.update((f) => ({ ...f, sourceAccountId: eurAccountId, destAccountId: eur2AccountId, sourceAmount: 100 }));
       component.onDateChange('2026-08-20');
       fixture.detectChanges();
-      await flush();
-      fixture.detectChanges();
+      await rendered(fixture, () => expect(component.form().baseExchangeRate).toBe(0.85));
 
       expect(exchangeRateService.getRate).toHaveBeenCalledWith('EUR', 'GBP', '2026-08-20');
       expect(rateSections()).toHaveLength(1);
@@ -1116,11 +1124,11 @@ describe('TransferFormComponent', () => {
       fixture.detectChanges();
       component.form.update((f) => ({ ...f, sourceAccountId: usdAccountId, destAccountId: eurAccountId }));
       fixture.detectChanges();
-      await flush();
-      fixture.detectChanges();
+      await rateApplied(1.08);
 
       expect(rateSections()).toHaveLength(1);
       expect(exchangeRateService.getRate).not.toHaveBeenCalledWith('USD', 'GBP', expect.anything());
+      expect(exchangeRateService.getRate).toHaveBeenCalledTimes(1);
     });
 
     it('holds the save until a base rate is entered and states why', async () => {
@@ -1129,7 +1137,7 @@ describe('TransferFormComponent', () => {
       fixture.detectChanges();
       component.form.update((f) => ({ ...f, sourceAccountId: eurAccountId, destAccountId: eur2AccountId, sourceAmount: 100 }));
       fixture.detectChanges();
-      await flush();
+      await rendered(fixture, () => expect(component.baseRateState().error).not.toBe(''));
 
       expect(component.canSubmit()).toBe(false);
       expect(component.disabledReason()).toBe('Enter the exchange rate to your base currency.');
@@ -1140,9 +1148,10 @@ describe('TransferFormComponent', () => {
         eurAccountId, eur2AccountId, 100, new Date('2025-12-22'), 1, '', 1, 2025, 0.9,
       );
       fixture.componentRef.setInput('editTransfer', t);
-      await flush();
-      fixture.detectChanges();
-      await flush();
+      // A fetch would show here as a loading state.
+      await rendered(fixture, () =>
+        expect(component.baseRateState()).toMatchObject({ loading: false, rate: 0.9 }),
+      );
 
       expect(exchangeRateService.getRate).not.toHaveBeenCalled();
       expect(component.form().baseExchangeRate).toBe(0.9);
